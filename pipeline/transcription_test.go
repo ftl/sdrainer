@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -442,17 +443,17 @@ func checkTranscription(t *testing.T, transcription string, channels []transcrib
 	// channel of each station, and it also splits one station into more than one channel. The best
 	// of them answers the question of this test, which is if the decoder copied this signal.
 	var candidates []transcribedChannel
+	for _, channel := range channels {
+		if math.Abs(channel.frequency-offset) <= transcriptionTolerance {
+			candidates = append(candidates, channel)
+		}
+	}
+
 	best := math.Inf(1)
 	var bestText string
-	for _, channel := range channels {
-		if math.Abs(channel.frequency-offset) > transcriptionTolerance {
-			continue
-		}
-		candidates = append(candidates, channel)
-
-		rate := expected.errorRate(channel.text)
-		if rate < best {
-			best, bestText = rate, channel.text
+	for _, text := range candidateTexts(candidates) {
+		if rate := expected.errorRate(text); rate < best {
+			best, bestText = rate, text
 		}
 	}
 
@@ -477,12 +478,60 @@ func checkTranscription(t *testing.T, transcription string, channels []transcrib
 	assert.LessOrEqualf(t, best, limit, "the copy of %+.0f Hz got worse: %q", offset, bestText)
 }
 
+func candidateTexts(channels []transcribedChannel) []string {
+	// A station that pauses longer than DeadTimeout loses its channel and gets a new one when it
+	// comes back, so its copy stands in channels that follow one another. Each chain of such
+	// channels gives its joined text, beside the text of each channel. Two channels that live at the
+	// same time are two stations or a false channel, so they never join.
+	sorted := slices.Clone(channels)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].born < sorted[j].born })
+
+	var chains [][]transcribedChannel
+	for _, channel := range sorted {
+		// ponytail: greedy, the chain whose last channel died last before this one was born gets it.
+		// A search over each possible chain would find a better join beside false channels.
+		next := -1
+		for i, chain := range chains {
+			last := chain[len(chain)-1]
+			if last.died < channel.born && (next == -1 || last.died > chains[next][len(chains[next])-1].died) {
+				next = i
+			}
+		}
+		if next == -1 {
+			chains = append(chains, []transcribedChannel{channel})
+			continue
+		}
+		chains[next] = append(chains[next], channel)
+	}
+
+	result := make([]string, 0, len(channels)+len(chains))
+	for _, channel := range channels {
+		result = append(result, channel.text)
+	}
+	for _, chain := range chains {
+		if len(chain) < 2 {
+			continue
+		}
+		texts := make([]string, 0, len(chain))
+		for _, channel := range chain {
+			texts = append(texts, channel.text)
+		}
+		result = append(result, strings.Join(texts, " "))
+	}
+	return result
+}
+
 // transcribedChannel holds what the pipeline made of one channel of a recording.
 type transcribedChannel struct {
 	frequency float64
 	wpm       int
 	snr       float64
 	text      string
+
+	// born and died count the events of the lifecycle, so two channels overlap when each one is
+	// born before the other one died. A channel that lives to the end of the recording never died.
+	born int
+	died int
 }
 
 // decodeRecording gives the whole recording to the pipeline. The center frequency is 0, so the
@@ -618,6 +667,10 @@ type transcriptionListener struct {
 	wpm       map[core.ChannelID]int
 	snr       map[core.ChannelID]float64
 	text      map[core.ChannelID][]rune
+
+	events int
+	born   map[core.ChannelID]int
+	died   map[core.ChannelID]int
 }
 
 func newTranscriptionListener() *transcriptionListener {
@@ -626,6 +679,8 @@ func newTranscriptionListener() *transcriptionListener {
 		wpm:       make(map[core.ChannelID]int),
 		snr:       make(map[core.ChannelID]float64),
 		text:      make(map[core.ChannelID][]rune),
+		born:      make(map[core.ChannelID]int),
+		died:      make(map[core.ChannelID]int),
 	}
 }
 
@@ -635,9 +690,16 @@ func (l *transcriptionListener) ChannelCreated(channel core.Channel[float64]) {
 	l.order = append(l.order, channel.ID)
 	l.frequency[channel.ID] = channel.Frequency
 	l.snr[channel.ID] = channel.SNR
+	l.events++
+	l.born[channel.ID] = l.events
 }
 
-func (l *transcriptionListener) ChannelDestroyed(core.Channel[float64]) {}
+func (l *transcriptionListener) ChannelDestroyed(channel core.Channel[float64]) {
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
+	l.events++
+	l.died[channel.ID] = l.events
+}
 
 func (l *transcriptionListener) ChannelCharacterReceived(channel core.Channel[float64], character rune, _ int64) {
 	l.mutex.Lock()
@@ -656,14 +718,32 @@ func (l *transcriptionListener) channels() []transcribedChannel {
 
 	result := make([]transcribedChannel, 0, len(l.order))
 	for _, id := range l.order {
+		died, ok := l.died[id]
+		if !ok {
+			died = math.MaxInt
+		}
 		result = append(result, transcribedChannel{
 			frequency: l.frequency[id],
 			wpm:       l.wpm[id],
 			snr:       l.snr[id],
 			text:      strings.TrimSpace(string(l.text[id])),
+			born:      l.born[id],
+			died:      died,
 		})
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].frequency < result[j].frequency })
 
 	return result
+}
+
+func TestCandidateTextsJoinsChannelsThatFollowOneAnother(t *testing.T) {
+	channels := []transcribedChannel{
+		{text: "cq de", born: 1, died: 4},
+		{text: "noise", born: 2, died: 3},
+		{text: "ea5itt", born: 5, died: math.MaxInt},
+	}
+
+	texts := candidateTexts(channels)
+
+	assert.ElementsMatch(t, []string{"cq de", "noise", "ea5itt", "cq de ea5itt"}, texts)
 }

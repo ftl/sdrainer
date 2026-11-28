@@ -393,7 +393,7 @@ func TestDefaultConfigHoldsEachValue(t *testing.T) {
 		MaxAutocorrelation: 0.4,
 
 		NoiseFloorTime: 3 * time.Second,
-		DeadTimeout:    20 * time.Second,
+		DeadTimeout:    10 * time.Second,
 		MaxDrift:       2,
 
 		ScopeFrameRate: 10,

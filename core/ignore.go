@@ -2,31 +2,59 @@ package core
 
 import (
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/ftl/hamradio/callsign"
+	"github.com/ftl/hamradio/dxcc"
 
 	"github.com/ftl/sdrainer/dsp"
 )
 
-type IgnoreList map[string]bool
+type IgnoreList struct {
+	callsigns map[string]bool
+	// the primary prefixes of the ignored DXCC entities, in upper case
+	entities map[string]bool
+	prefixes *dxcc.Prefixes
+}
 
-func ParseIgnoreList(callsigns []string) (IgnoreList, error) {
-	result := make(IgnoreList, len(callsigns))
+func ParseIgnoreList(callsigns []string, entities []string, prefixes *dxcc.Prefixes) (IgnoreList, error) {
+	result := IgnoreList{
+		callsigns: make(map[string]bool, len(callsigns)),
+		entities:  make(map[string]bool, len(entities)),
+		prefixes:  prefixes,
+	}
 	for _, s := range callsigns {
 		call, err := callsign.Parse(s)
 		if err != nil {
-			return nil, fmt.Errorf("cannot ignore callsign: %w", err)
+			return IgnoreList{}, fmt.Errorf("cannot ignore callsign: %w", err)
 		}
 		// the base call covers each variant: DL1ABC covers DL1ABC/P and F/DL1ABC
-		result[call.BaseCall] = true
+		result.callsigns[call.BaseCall] = true
+	}
+	for _, s := range entities {
+		result.entities[strings.ToUpper(strings.TrimSpace(s))] = true
 	}
 	return result, nil
 }
 
 func (l IgnoreList) contains(call callsign.Callsign) bool {
-	return l[call.BaseCall]
+	return l.callsigns[call.BaseCall] || l.containsEntityOf(call)
+}
+
+func (l IgnoreList) containsEntityOf(call callsign.Callsign) bool {
+	if l.prefixes == nil || len(l.entities) == 0 {
+		return false
+	}
+	// the full callsign, because a prefix like F/ changes the entity
+	found, _ := l.prefixes.FindARRLCompliant(call.String())
+	for _, prefix := range found {
+		if l.entities[strings.ToUpper(prefix.PrimaryPrefix)] {
+			return true
+		}
+	}
+	return false
 }
 
 func (l IgnoreList) containsString(s string) bool {

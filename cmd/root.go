@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ftl/hamradio/dxcc"
 	"github.com/spf13/cobra"
 
 	"github.com/ftl/sdrainer/cluster"
@@ -39,6 +40,7 @@ var rootFlags = struct {
 	clusterCall       string
 	spotSilencePeriod time.Duration
 	ignore            []string
+	ignoreDXCC        []string
 	record            string
 }{}
 
@@ -59,6 +61,7 @@ func init() {
 	rootCmd.PersistentFlags().StringVar(&rootFlags.clusterCall, "cluster-call", "local-#", "the reporter's callsign of the cluster spots")
 	rootCmd.PersistentFlags().DurationVar(&rootFlags.spotSilencePeriod, "spot-every", 1*time.Minute, "the time period after an active callsign is spotted again")
 	rootCmd.PersistentFlags().StringSliceVar(&rootFlags.ignore, "ignore", nil, "the callsigns that are not reported as spot or as channel, separated by a comma")
+	rootCmd.PersistentFlags().StringSliceVar(&rootFlags.ignoreDXCC, "ignore-dxcc", nil, "the primary prefixes of the DXCC entities whose stations are not reported as spot or as channel, separated by a comma")
 
 	rootCmd.PersistentFlags().BoolVar(&rootFlags.service, "service", false, "enable the gRPC server")
 	rootCmd.PersistentFlags().StringVar(&rootFlags.serviceAddress, "service-address", ":35369", "binding address and port for the gRPC server")
@@ -132,9 +135,20 @@ func runPipeline[F dsp.Number](f func(context.Context, core.ScopeService, core.C
 }
 
 func ignoreList() core.IgnoreList {
-	result, err := core.ParseIgnoreList(rootFlags.ignore)
+	result, err := core.ParseIgnoreList(rootFlags.ignore, rootFlags.ignoreDXCC, dxccPrefixes())
 	if err != nil {
 		fatalTermination(err)
+	}
+	return result
+}
+
+func dxccPrefixes() *dxcc.Prefixes {
+	if len(rootFlags.ignoreDXCC) == 0 {
+		return nil
+	}
+	result, _, err := dxcc.DefaultPrefixes(true)
+	if err != nil {
+		fatalTermination(fmt.Errorf("cannot load the DXCC prefixes: %w", err))
 	}
 	return result
 }

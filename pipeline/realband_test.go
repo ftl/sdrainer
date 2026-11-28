@@ -404,18 +404,28 @@ func TestRealBandGivesFewFalseChannels(t *testing.T) {
 // and its WAV file holds the signal at −1056 Hz because the filter of the listen command is 300 Hz
 // wide, thus ±150 Hz, and the two stand 138 Hz apart. A false channel beside a real signal therefore
 // always sounds like that signal.
+//
+// **One channel at a time, not one channel at all.** A station that pauses longer than DeadTimeout
+// loses its channel and gets a new one when it comes back. The station at +3828 Hz pauses for
+// approximately 17 s, so with a DeadTimeout of 10 s it gives two channels, one after the other.
 func TestRealBandGivesOneChannelForOneSignal(t *testing.T) {
 	channels := decodeRecording(t, realBandRecording, 12000)
 
 	for _, signal := range realBandCWSignals(t) {
-		var near []float64
+		var near []transcribedChannel
 		for _, channel := range channels {
 			if math.Abs(channel.frequency-signal) <= transcriptionTolerance {
-				near = append(near, channel.frequency)
+				near = append(near, channel)
 			}
 		}
 
-		assert.Lenf(t, near, 1, "%+.0f Hz must give one channel, and it gives %v", signal, near)
+		for i := range near {
+			for j := i + 1; j < len(near); j++ {
+				overlap := near[i].born < near[j].died && near[j].born < near[i].died
+				assert.Falsef(t, overlap, "%+.0f Hz must give one channel at a time, and it gives %+.0f Hz and %+.0f Hz together",
+					signal, near[i].frequency, near[j].frequency)
+			}
+		}
 	}
 }
 

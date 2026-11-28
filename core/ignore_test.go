@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/ftl/hamradio/callsign"
+	"github.com/ftl/hamradio/dxcc"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -41,13 +42,47 @@ func (s *recordingChannelService) ChannelRunningCallsignDetected(c Channel[int])
 	s.record("callsign", c)
 }
 
+func testPrefixes() *dxcc.Prefixes {
+	result := dxcc.NewPrefixes()
+	result.Add(
+		dxcc.Prefix{Prefix: "UA", PrimaryPrefix: "UA"},
+		dxcc.Prefix{Prefix: "R", PrimaryPrefix: "UA"},
+		dxcc.Prefix{Prefix: "EU", PrimaryPrefix: "EU"},
+		dxcc.Prefix{Prefix: "DL", PrimaryPrefix: "DL"},
+		dxcc.Prefix{Prefix: "F", PrimaryPrefix: "F"},
+		dxcc.Prefix{Prefix: "GM", PrimaryPrefix: "GM"},
+		dxcc.Prefix{Prefix: "GS", PrimaryPrefix: "GM"},
+		dxcc.Prefix{Prefix: "GS", PrimaryPrefix: "GM/s", NotARRLCompliant: true},
+	)
+	return result
+}
+
 func TestParseIgnoreList(t *testing.T) {
-	_, err := ParseIgnoreList([]string{"DL1ABC", "no call"})
+	_, err := ParseIgnoreList([]string{"DL1ABC", "no call"}, nil, nil)
 	assert.Error(t, err)
 }
 
+func TestIgnoreListContainsDXCC(t *testing.T) {
+	ignored, err := ParseIgnoreList(nil, []string{"ua", " EU", "GM"}, testPrefixes())
+	require.NoError(t, err)
+
+	for _, call := range []string{"UA3ABC", "R1ABC", "EU1ABC", "UA/DL1ABC", "GS3ABC"} {
+		assert.True(t, ignored.containsString(call), call)
+	}
+	for _, call := range []string{"DL1ABC", "F/DL1ABC", "F/UA3ABC"} {
+		assert.False(t, ignored.containsString(call), call)
+	}
+}
+
+func TestIgnoreListWithoutPrefixesIgnoresNoDXCC(t *testing.T) {
+	ignored, err := ParseIgnoreList(nil, []string{"UA"}, nil)
+	require.NoError(t, err)
+
+	assert.False(t, ignored.containsString("UA3ABC"))
+}
+
 func TestIgnoringSpotter(t *testing.T) {
-	ignored, err := ParseIgnoreList([]string{" dl1abc "})
+	ignored, err := ParseIgnoreList([]string{" dl1abc "}, nil, nil)
 	require.NoError(t, err)
 	next := &recordingSpotter{}
 	spotter := IgnoringSpotter[int](ignored, next)
@@ -61,7 +96,7 @@ func TestIgnoringSpotter(t *testing.T) {
 }
 
 func TestIgnoringChannelService(t *testing.T) {
-	ignoreList, err := ParseIgnoreList([]string{"DL1ABC"})
+	ignoreList, err := ParseIgnoreList([]string{"DL1ABC"}, nil, nil)
 	require.NoError(t, err)
 	next := &recordingChannelService{}
 	service := IgnoringChannelService[int](ignoreList, next)

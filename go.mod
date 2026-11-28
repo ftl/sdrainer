@@ -4,7 +4,7 @@ go 1.26
 
 require (
 	github.com/ftl/digimodes v0.0.0-20231231131023-cffadad68e9e
-	github.com/ftl/hamradio v0.2.9
+	github.com/ftl/hamradio v0.2.13
 	github.com/ftl/tci v0.3.2
 	github.com/gorilla/websocket v1.5.3
 	github.com/jancona/hpsdr v0.12.0
@@ -18,6 +18,7 @@ require (
 
 require (
 	github.com/davecgh/go-spew v1.1.1 // indirect
+	github.com/ftl/localcopy v0.0.0-20190616142648-8915fb81f0d9 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/pmezard/go-difflib v1.0.0 // indirect
 	github.com/spf13/pflag v1.0.5 // indirect
