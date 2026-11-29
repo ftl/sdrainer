@@ -527,11 +527,8 @@ type transcribedChannel struct {
 	wpm       int
 	snr       float64
 	text      string
-
-	// born and died count the events of the lifecycle, so two channels overlap when each one is
-	// born before the other one died. A channel that lives to the end of the recording never died.
-	born int
-	died int
+	born      int // the count of the lifecycle events when the channel was created
+	died      int // the same when the channel was destroyed
 }
 
 // decodeRecording gives the whole recording to the pipeline. The center frequency is 0, so the
@@ -719,6 +716,7 @@ func (l *transcriptionListener) channels() []transcribedChannel {
 	result := make([]transcribedChannel, 0, len(l.order))
 	for _, id := range l.order {
 		died, ok := l.died[id]
+		// a channel that lives to the end of the recording never died
 		if !ok {
 			died = math.MaxInt
 		}

@@ -19,10 +19,15 @@ const testCallsignChannel = core.ChannelID("1")
 // callsignCollector collects the events of the callsign stage.
 type callsignCollector struct {
 	detected []callsign.Callsign
+	heard    int
 }
 
 func (c *callsignCollector) emitChannelRunningCallsignDetected(channel core.Channel[float64]) {
 	c.detected = append(c.detected, channel.Callsign)
+}
+
+func (c *callsignCollector) emitReportedCallsignHeard(core.ChannelID) {
+	c.heard++
 }
 
 // runCallsignStage sends the given text through the stage, one character at a time, and gives the
@@ -783,4 +788,33 @@ func TestCallsignStageOpensNoCallWithTheWordOfAContest(t *testing.T) {
 // of a QSO gives no callsign of its own: the callsign must stand beside it.
 func TestCallsignStageNeedsACallBesideTheWordOfAContest(t *testing.T) {
 	assert.Empty(t, runCallsignStage("tnx 5nn yo tnx 5nn yo ", "yo"))
+}
+
+func TestCallsignStageReportsEachHitOfTheReportedCallsign(t *testing.T) {
+	tt := []struct {
+		name  string
+		text  string
+		heard int
+	}{
+		// each call gives two hits: one for "cq a1bc" and one for "a1bc test"
+		{name: "the call that reports the callsign", text: "cq a1bc test ", heard: 0},
+		{name: "one more call", text: "cq a1bc test cq a1bc test ", heard: 2},
+		{name: "two more calls", text: "cq a1bc test cq a1bc test cq a1bc test ", heard: 4},
+		{name: "the tu of a run", text: "cq a1bc test tu a1bc test ", heard: 2},
+		{name: "the call of another callsign", text: "cq a1bc test cq b2cd test ", heard: 0},
+	}
+	for _, tc := range tt {
+		t.Run(tc.name, func(t *testing.T) {
+			collector := &callsignCollector{}
+			stage := NewCallsignStage[float64](collector, "")
+			channel := core.Channel[float64]{ID: testCallsignChannel}
+			stage.ChannelCreated(channel)
+
+			for _, character := range tc.text {
+				stage.Process(channel, character)
+			}
+
+			assert.Equal(t, tc.heard, collector.heard)
+		})
+	}
 }

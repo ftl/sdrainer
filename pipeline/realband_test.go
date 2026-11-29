@@ -421,6 +421,7 @@ func TestRealBandGivesOneChannelForOneSignal(t *testing.T) {
 
 		for i := range near {
 			for j := i + 1; j < len(near); j++ {
+				// two channels overlap when each one is born before the other one died
 				overlap := near[i].born < near[j].died && near[j].born < near[i].died
 				assert.Falsef(t, overlap, "%+.0f Hz must give one channel at a time, and it gives %+.0f Hz and %+.0f Hz together",
 					signal, near[i].frequency, near[j].frequency)

@@ -89,6 +89,7 @@ const (
 // pipeline implements it and sends the event to the listeners and to the spotter.
 type runningCallsignReporter[F dsp.Number] interface {
 	emitChannelRunningCallsignDetected(core.Channel[F])
+	emitReportedCallsignHeard(core.ChannelID)
 }
 
 // CallsignStage finds the callsign of the running station in the text of a channel.
@@ -195,7 +196,12 @@ func (s *CallsignStage[F]) Process(channel core.Channel[F], character rune) {
 	word := detector.word.String()
 	detector.word.Reset()
 
+	reported := detector.best.String()
+	hitsBefore := detector.hits[reported]
 	counted := word != "" && detector.countWord(word)
+	if counted && detector.best != callsign.NoCallsign && detector.hits[reported] > hitsBefore {
+		s.reporter.emitReportedCallsignHeard(channel.ID)
+	}
 
 	// The over marker ends one transmission of one station. The words of the next transmission must
 	// not join with the words of this one: a keyword of a call that ended says nothing about the

@@ -149,8 +149,9 @@ one, so a station that runs for one hour made its spot one hour ago. Those are
 exactly the stations that a new connection needs.
 
 **A station leaves that list when its channel goes away**, thus after
-`DeadTimeout`. A channel that is `IDLE` keeps its spot, because an operator makes
-pauses and the station is still there.
+`DeadTimeout`, or after `CallsignTimeout` when the station does not give its
+callsign any more. A channel that is `IDLE` keeps its spot, because an operator
+makes pauses and the station is still there.
 
 > **Decision: the format of the DX cluster and not a format of our own.** Each
 > logging program already reads this format. A new format would need a change
@@ -462,7 +463,8 @@ and each count in bins and in frames from them.
 | `MinDutyCycle`, `MaxDutyCycle` | the limits of the CW test | 0.15, 0.9 |
 | `MaxAutocorrelation` | the limit of the second CW test | 0.4 |
 | `NoiseFloorTime` | the time constant of the noise floor | 3 s |
-| `DeadTimeout` | the time after which a silent channel goes away | 20 s |
+| `DeadTimeout` | the time after which a silent channel goes away | 10 s |
+| `CallsignTimeout` | the time after which a channel goes away when its callsign is not heard, also when the channel is not silent | 5 min |
 | `MaxDrift` | how fast a signal can move | 2 Hz/s |
 | `ScopeFrameRate` | the frames for each second that go to the scope | 10 |
 
@@ -640,6 +642,8 @@ NEW ──(ConfirmCount detections and the CW test)──> CONFIRMED
  │                                        (a peak in each frame)
  │                                                     ▼
  └──(no peak, and not yet CONFIRMED)──> away        ACTIVE ⇄ IDLE ──(DeadTimeout)──> DEAD
+                                                       │                           ▲
+                                                       └─────(CallsignTimeout)─────┘
 ```
 
 - A channel becomes `CONFIRMED` after `ConfirmCount` frames with a peak, and
@@ -647,6 +651,20 @@ NEW ──(ConfirmCount detections and the CW test)──> CONFIRMED
 - It goes to `IDLE` after `IdleTimeout`, so 1.5 word gaps at `MinWPM`. An
   operator makes pauses, and a pause is not the end of a transmission.
 - It goes to `DEAD` after `DeadTimeout`, and the channel then goes away.
+- It also goes to `DEAD` when its callsign is not heard for `CallsignTimeout`.
+  Each peak near the channel resets the silence, also a peak of noise or of the
+  next station on the same frequency. Thus a channel can stay after its station
+  is gone, and it keeps the old callsign: the callsign stage gives the callsign
+  with the most hits, and the old callsign has more hits than a new one. The
+  time starts with the first callsign of the channel, so a channel without a
+  callsign does not go away for this reason. Each hit of the reported callsign
+  starts the time again (`CallsignHeard`). When the frequency is still busy, the
+  tracker makes a new channel after the CW window, and its callsign stage
+  starts without hits.
+- `CallsignTimeout` must be long. A running station does not give its callsign
+  in each QSO: in a contest, it often sends only "tu". The default of 5 minutes
+  is a choice and not a measurement, because no recording of `testdata` is
+  long enough.
 
 **A channel holds an absolute frequency**, and not a bin. The center frequency
 of the SDR can change while the program runs, and a channel that stays inside

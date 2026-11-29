@@ -62,6 +62,8 @@ type Config[F dsp.Number] struct {
 	DeadTimeout    time.Duration // a channel that is silent for this time goes away
 	MaxDrift       F             // Hz for each second
 
+	CallsignTimeout time.Duration // a channel whose callsign is not heard for this time goes away, also when it is busy
+
 	ScopeFrameRate float64 // frames each second that go to the scope
 }
 
@@ -182,6 +184,8 @@ const (
 	defaultNoiseFloorTime = 3 * time.Second  // section 4.1 asks for 1 s to 5 s
 	defaultDeadTimeout    = 10 * time.Second // section 5 asks for 10 s to 30 s
 	defaultMaxDrift       = 2.0              // Hz for each second
+
+	defaultCallsignTimeout = 5 * time.Minute // a choice, no recording of testdata is long enough to measure it
 )
 
 // DefaultConfig gives the configuration that each source of SDRainer uses. The sample rate and the
@@ -205,6 +209,8 @@ func DefaultConfig[F dsp.Number](sampleRate int, centerFrequency F) Config[F] {
 		NoiseFloorTime: defaultNoiseFloorTime,
 		DeadTimeout:    defaultDeadTimeout,
 		MaxDrift:       defaultMaxDrift,
+
+		CallsignTimeout: defaultCallsignTimeout,
 
 		ScopeFrameRate: defaultScopeFrameRate,
 	}
@@ -451,6 +457,7 @@ func New[S, F dsp.Number](config Config[F], scopeService core.ScopeService) *Pip
 		MaxDrift:            config.MaxDrift,
 		MinChannelSNR:       derived.MinChannelSNR,
 		SNRReviewTime:       derived.SNRReviewTime,
+		CallsignTimeout:     config.CallsignTimeout,
 
 		CWWindow:           derived.CWWindow,
 		MaxDutyCycle:       config.MaxDutyCycle,
@@ -564,7 +571,13 @@ func (p *Pipeline[S, F]) emitChannelCharacterReceived(channel core.Channel[F], c
 	p.callsigns.Process(channel, character)
 }
 
+func (p *Pipeline[S, F]) emitReportedCallsignHeard(id core.ChannelID) {
+	p.tracker.CallsignHeard(id)
+}
+
 func (p *Pipeline[S, F]) emitChannelRunningCallsignDetected(channel core.Channel[F]) {
+	p.tracker.CallsignHeard(channel.ID)
+
 	// The quality comes first, so that each consumer of this moment sees the same value: the event
 	// of the callsign, the comment of the spot, and the event of the quality.
 	quality := p.qualities.tagFor(channel, p.callsigns.evidenceOf(channel.ID))

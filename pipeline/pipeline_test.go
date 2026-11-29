@@ -396,6 +396,8 @@ func TestDefaultConfigHoldsEachValue(t *testing.T) {
 		DeadTimeout:    10 * time.Second,
 		MaxDrift:       2,
 
+		CallsignTimeout: 5 * time.Minute,
+
 		ScopeFrameRate: 10,
 	}, config)
 }

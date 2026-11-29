@@ -24,6 +24,8 @@ type TrackerConfig[F dsp.Number] struct {
 	MinChannelSNR float64
 	SNRReviewTime time.Duration
 
+	CallsignTimeout time.Duration // a channel whose callsign is not heard for this time goes away, 0 turns it off
+
 	CWWindow           time.Duration // section 4.3 asks for 1 s to 2 s
 	MaxDutyCycle       float64       // a carrier, a beacon and a data mode are on all the time
 	MinKeyingRate      float64       // Hz, the slowest keying that is still CW, section 4.3 names 5 to 25
@@ -54,6 +56,9 @@ type trackedSignal[F dsp.Number] struct {
 	// reported holds that the listeners know this signal as a channel. reviewSNR takes it back and
 	// gives it again.
 	reported bool
+
+	callsignFrame uint64 // the frame in which the callsign was heard last
+	heardCallsign bool
 
 	// envelope holds for each frame of the CW window if the signal had energy in it. The duty
 	// cycle and the rate of the keying come from it.
@@ -133,6 +138,8 @@ type TrackerStage[S, F dsp.Number] struct {
 
 	signals []*trackedSignal[F]
 	nextID  int
+	// CallsignHeard comes from the decode tier, which has no frame of the detection tier
+	sequence uint64
 
 	cwWindow         int
 	maxLag           int
@@ -140,6 +147,7 @@ type TrackerStage[S, F dsp.Number] struct {
 	idleFrames       int
 	deadFrames       int
 	reviewFrames     int
+	callsignFrames   int
 	maxDriftPerFrame float64
 }
 
@@ -154,8 +162,16 @@ func NewTrackerStage[S, F dsp.Number](config TrackerConfig[F], reporter channelR
 		idleFrames:       framesFor(config.IdleTimeout, config.FrameInterval),
 		deadFrames:       framesFor(config.DeadTimeout, config.FrameInterval),
 		reviewFrames:     framesFor(config.SNRReviewTime, config.FrameInterval),
+		callsignFrames:   callsignFramesFor(config.CallsignTimeout, config.FrameInterval),
 		maxDriftPerFrame: float64(config.MaxDrift) * config.FrameInterval.Seconds(),
 	}
+}
+
+func callsignFramesFor(timeout time.Duration, interval time.Duration) int {
+	if timeout <= 0 {
+		return 0
+	}
+	return framesFor(timeout, interval)
 }
 
 // halfPeriod is the time of one element of a signal that switches on and off with the given rate.
@@ -196,6 +212,7 @@ func (t *TrackerStage[S, F]) channelOf(id core.ChannelID) (core.Channel[F], bool
 }
 
 func (t *TrackerStage[S, F]) Process(frame *SpectralFrame[S, F]) {
+	t.sequence = frame.Sequence
 	for i := range frame.Peaks {
 		t.matchPeak(&frame.Peaks[i], frame)
 	}
@@ -309,6 +326,12 @@ func (t *TrackerStage[S, F]) transition(signal *trackedSignal[F], sequence uint6
 	}
 
 	t.reviewSNR(signal, sequence)
+
+	if t.callsignIsGone(signal, sequence) {
+		t.setState(signal, core.DeadChannel)
+		t.destroy(signal)
+		return false
+	}
 
 	switch {
 	case silence >= t.deadFrames:
@@ -505,6 +528,25 @@ func (t *TrackerStage[S, F]) reviewSNR(signal *trackedSignal[F], sequence uint64
 		signal.reported = true
 		t.reporter.emitChannelCreated(signal.channel)
 	}
+}
+
+func (t *TrackerStage[S, F]) CallsignHeard(id core.ChannelID) {
+	// Any peak keeps a channel alive, also the peak of noise or of the next station on the same
+	// frequency, so a channel can stay long after its station is gone. Its callsign then belongs to
+	// nobody, and the callsign stage keeps it, because the old callsign has more hits than each new
+	// one. CallsignTimeout ends such a channel. When the frequency is still busy, the next channel
+	// comes after the CW window, and its callsign stage starts without hits.
+	for _, signal := range t.signals {
+		if signal.channel.ID == id {
+			signal.callsignFrame = t.sequence
+			signal.heardCallsign = true
+			return
+		}
+	}
+}
+
+func (t *TrackerStage[S, F]) callsignIsGone(signal *trackedSignal[F], sequence uint64) bool {
+	return t.callsignFrames > 0 && signal.heardCallsign && int(sequence-signal.callsignFrame) >= t.callsignFrames
 }
 
 // destroy tells the listeners that the channel of a signal is gone, if they know it at all.

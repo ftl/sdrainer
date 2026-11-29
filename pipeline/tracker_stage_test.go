@@ -698,3 +698,62 @@ func TestTrackerKeepsTrackingASignalWhoseChannelIsGone(t *testing.T) {
 	assert.Len(t, reporter.events, after, "the signal that is left gives no further event")
 	assert.Empty(t, tracker.Channels())
 }
+
+func TestTrackerDestroysAChannelWhoseCallsignIsGone(t *testing.T) {
+	config := testTrackerConfig()
+	config.CallsignTimeout = 2 * time.Second // 100 frames
+	tracker, reporter := newTrackerStage(t, config)
+	timeoutFrames := framesFor(config.CallsignTimeout, config.FrameInterval)
+
+	// another station keeps the frequency busy, so the channel never becomes silent
+	sequence := runFrames(tracker, 0, confirmFrames(config), 7020000, keying(2, 3))
+	tracker.CallsignHeard("1")
+	sequence = runFrames(tracker, sequence, timeoutFrames-1, 7020000, keying(2, 3))
+	require.Equal(t, "created", reporter.events[0].kind)
+	require.NotContains(t, reporter.kinds(), "destroyed", "the callsign is not gone yet")
+
+	runFrames(tracker, sequence, 1, 7020000, keying(2, 3))
+
+	assert.Equal(t, "destroyed", reporter.kinds()[len(reporter.events)-1])
+	assert.Equal(t, core.DeadChannel, reporter.events[len(reporter.events)-1].state)
+	assert.Empty(t, tracker.Channels())
+}
+
+func TestTrackerKeepsAChannelWhoseCallsignIsHeardAgain(t *testing.T) {
+	config := testTrackerConfig()
+	config.CallsignTimeout = 2 * time.Second // 100 frames
+	tracker, reporter := newTrackerStage(t, config)
+
+	sequence := runFrames(tracker, 0, confirmFrames(config), 7020000, keying(2, 3))
+	tracker.CallsignHeard("1")
+	for range 3 {
+		sequence = runFrames(tracker, sequence, 80, 7020000, keying(2, 3))
+		tracker.CallsignHeard("1")
+	}
+
+	assert.NotContains(t, reporter.kinds(), "destroyed")
+	assert.Len(t, tracker.Channels(), 1)
+}
+
+func TestTrackerKeepsAChannelWithoutCallsign(t *testing.T) {
+	config := testTrackerConfig()
+	config.CallsignTimeout = 2 * time.Second // 100 frames
+	tracker, reporter := newTrackerStage(t, config)
+
+	runFrames(tracker, 0, confirmFrames(config)+300, 7020000, keying(2, 3))
+
+	assert.NotContains(t, reporter.kinds(), "destroyed", "the timeout starts with the first callsign")
+	assert.Len(t, tracker.Channels(), 1)
+}
+
+func TestTrackerWithoutCallsignTimeoutKeepsTheChannel(t *testing.T) {
+	config := testTrackerConfig()
+	tracker, reporter := newTrackerStage(t, config)
+
+	sequence := runFrames(tracker, 0, confirmFrames(config), 7020000, keying(2, 3))
+	tracker.CallsignHeard("1")
+	runFrames(tracker, sequence, 300, 7020000, keying(2, 3))
+
+	assert.NotContains(t, reporter.kinds(), "destroyed")
+	assert.Len(t, tracker.Channels(), 1)
+}

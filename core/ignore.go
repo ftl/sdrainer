@@ -14,9 +14,8 @@ import (
 
 type IgnoreList struct {
 	callsigns map[string]bool
-	// the primary prefixes of the ignored DXCC entities, in upper case
-	entities map[string]bool
-	prefixes *dxcc.Prefixes
+	entities  map[string]bool // the primary prefixes of the ignored DXCC entities, in upper case
+	prefixes  *dxcc.Prefixes
 }
 
 func ParseIgnoreList(callsigns []string, entities []string, prefixes *dxcc.Prefixes) (IgnoreList, error) {
@@ -94,11 +93,7 @@ type ignoringChannelService[F dsp.Number] struct {
 	ignored IgnoreList
 	next    ChannelService[F]
 
-	// more than one pipeline can use the same service
-	lock sync.Mutex
-	// A channel gets its callsign after it was created, so the next service gets ChannelDestroyed
-	// when the channel shows an ignored callsign, and ChannelCreated again when it shows a different
-	// callsign later.
+	lock   sync.Mutex // more than one pipeline can use the same service
 	hidden map[ChannelID]bool
 }
 
@@ -157,6 +152,9 @@ func (s *ignoringChannelService[F]) ChannelQualityChanged(channel Channel[F]) {
 }
 
 func (s *ignoringChannelService[F]) ChannelRunningCallsignDetected(channel Channel[F]) {
+	// A channel gets its callsign after it was created, so the next service gets ChannelDestroyed
+	// when the channel shows an ignored callsign, and ChannelCreated again when it shows a different
+	// callsign later.
 	hide := s.ignored.contains(channel.Callsign)
 	wasHidden := s.setHidden(channel.ID, hide)
 	switch {
