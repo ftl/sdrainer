@@ -443,6 +443,7 @@ func New[S, F dsp.Number](config Config[F], scopeService core.ScopeService) *Pip
 		derived.DecodeBlockSize,
 		config.SampleRate,
 		derived.DecodeHop,
+		decodePastFrames(config, derived),
 		result,
 	)
 	result.callsigns = NewCallsignStage[F](result, config.Contest)
@@ -471,6 +472,17 @@ func New[S, F dsp.Number](config Config[F], scopeService core.ScopeService) *Pip
 // Derived gives the values that the pipeline calculated from its configuration.
 func (p *Pipeline[S, F]) Derived() Derived {
 	return p.derived
+}
+
+func decodePastFrames[F dsp.Number](config Config[F], derived Derived) int {
+	if derived.DecodeBlockSize <= 0 {
+		return 0
+	}
+	// The tracker confirms a channel one CW window after its first detection frame, and that frame
+	// began one block of the detection tier before its end. One more frame interval holds a
+	// confirmation that comes one frame late.
+	block := time.Duration(derived.BlockSize) * time.Second / time.Duration(config.SampleRate)
+	return framesFor(derived.CWWindow+block+derived.FrameInterval, derived.DecodeTick)
 }
 
 func frameInterval(sampleRate int, hop int) time.Duration {
@@ -528,6 +540,9 @@ func (p *Pipeline[S, F]) Channels() []core.Channel[F] {
 
 func (p *Pipeline[S, F]) emitChannelCreated(channel core.Channel[F]) {
 	p.decode.ChannelCreated(channel)
+	if from, ok := p.tracker.decodeFromOf(channel.ID); ok {
+		p.decode.DecodeFrom(channel.ID, from)
+	}
 	p.callsigns.ChannelCreated(channel)
 	notify.Emit(p.listeners, func(l core.ChannelLifecycleListener[F]) {
 		l.ChannelCreated(channel)

@@ -872,6 +872,56 @@ each side of the frequency of the creation, and a signal that drifts leaves that
 window. A measurement before this rule shows the wall: a signal that drifts with
 2 Hz for each second gave noise after approximately 42 s.
 
+**A new decoder reads the past frames first.** The tracker confirms a channel
+one CW window after the first detection of its signal, thus 1.5 s later at the
+default `MinWPM` of 8. A decoder that begins at the confirmation loses the
+beginning of the transmission, and that is the `cq` of a call. The vail
+benchmark (section 8.5) showed first calls that the decoder copied without an
+error, except for the first word: `u de do1re do1re do1re + k`. The callsign
+stage then waited for the next call, 15 s to 35 s later.
+
+The stage therefore keeps the frames of the last CW window, of one block of the
+detection tier, and of one more frame interval: 1.6 s at each sample rate. The
+tracker gives the offset of the first detection frame of the signal, and the new
+decoder reads the past frames from that offset on before it takes the frame of
+now. The state of the channel does not matter for the past frames, because the
+tracker saw the peaks of the signal in them.
+
+**A channel that the tracker reports again reads no past frames.** `reviewSNR`
+takes a channel back and gives it again (section 6.7), and its first decoder
+already gave the text until then. The tracker therefore gives the offset of the
+new report for it.
+
+| The sample rate | The bins of a decode frame | The memory of the past frames |
+|---|---|---|
+| 12000 | 256 | 0.3 MB |
+| 48000 | 1024 | 1.2 MB |
+| 96000 | 2048 | 2.5 MB |
+| 192000 | 4096 | 4.9 MB |
+
+The memory is for each pipeline, thus for each receiver, and not for each
+channel.
+
+What it gave:
+
+| The measurement | Without the past frames | With them |
+|---|---|---|
+| vail benchmark: median time to the spot | 17.6 s | 5.3 s |
+| vail benchmark: running stations at 0 dB or more with a spot | 36 of 67 | 36 of 67 |
+| vail benchmark: stations at 0 dB or more, correct characters | 66.4 % | 67.9 % |
+| vail benchmark: stations at 0 dB or more, character error rate | 42.5 % | 42.3 % |
+| transcriptions of the real recordings: mean error rate | 0.371 | 0.330 |
+
+> **A station below 0 dB gives more wrong text.** Its character error rate in
+> the benchmark went from 113.9 % to 120.8 %. The probable reason, which no
+> measurement confirms yet: before, the decoder of a new
+> channel began while the channel was not yet `ACTIVE`, so it ticked gaps of 0
+> first, and its level of the gaps was 0. A weak mark then rarely reached the
+> decision level, and a station that is too weak to decode gave less text. With
+> the past frames, the level of the gaps is the level of the noise, and the
+> decoder makes characters of a signal that it cannot read. No busted spot came
+> from it.
+
 ### 6.5 `CallsignStage`
 
 This stage finds the callsign of the **running** station of a channel, so of

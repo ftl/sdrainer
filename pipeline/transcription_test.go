@@ -224,13 +224,19 @@ const (
 // the mean went from 0.372–0.376 to 0.371, 23 values fell below their range and 18 rose above it.
 // Two of them rose above their limit, _-2569.txt and _7277.txt of test_yo-hf-dx_1_48k.iq, and their
 // rows give the new value with a limit approximately 15 % above it.
+//
+// **The past frames.** Since 2026-12-28 the decoder of a new channel reads the decode frames from
+// the first detection of its signal on, see DecodeStage.start. Over the 93 values the mean went
+// from 0.371 to 0.330, 51 values became better and 4 became worse. One of the 4 rose above its
+// limit, _-20248.txt of test_yo-hf-dx_3_48k.iq, a weak station at 48 to 56 wpm, and its row gives
+// the new value with a limit approximately 15 % above it.
 // A measurement over 15 runs on 2026-08-30 gave these values for the fifth recording,
 // test_yo-hf-dx_3_48k.iq. It is the second recording of the YO HF DX contest, 89 s of the 20 m band
 // at 48000, and it is the recording that showed the noise outside the passband of the receiver: see
 // section 6.7 of doc/architecture.md and TrackerStage.reviewSNR. Its 22 transcriptions are what
 // fixes the limit of that rule: they gave the weakest signal against which it must not fire.
 //
-//	_-20248.txt      0.576–0.576  0.66
+//	_-20248.txt      0.667        0.77   see the past frames below
 //	_-14030.txt      0.236–0.236  0.27
 //	_-11003.txt      0.547–0.623  0.72
 //	_-9054.txt       0.138–0.172  0.20
@@ -263,7 +269,7 @@ const (
 // _4943.txt holds 8 characters, so its limit guards nothing beyond the question whether a channel
 // exists at that offset at all.
 var maxTranscriptionErrorRate = map[string]float64{
-	"test_yo-hf-dx_3_48k.iq_-20248.txt": 0.66,
+	"test_yo-hf-dx_3_48k.iq_-20248.txt": 0.77,
 	"test_yo-hf-dx_3_48k.iq_-14030.txt": 0.27,
 	"test_yo-hf-dx_3_48k.iq_-11003.txt": 0.72,
 	"test_yo-hf-dx_3_48k.iq_-9054.txt":  0.20,

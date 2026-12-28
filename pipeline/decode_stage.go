@@ -36,6 +36,15 @@ type DecodeStage[S, F dsp.Number] struct {
 
 	channels map[core.ChannelID]*channelDecoder[S, F]
 	order    []*channelDecoder[S, F] // the decoders in the order of their creation, so that the events of one frame come in the same order in each run
+
+	past      []pastFrame[S] // the last frames, which a new decoder reads first, see start
+	pastNext  int
+	pastCount int
+}
+
+type pastFrame[S dsp.Number] struct {
+	offset   int64
+	spectrum dsp.Block[S]
 }
 
 // channelSource gives the current data of a channel. The tracker implements it. The method is
@@ -58,6 +67,7 @@ type channelDecoder[S, F dsp.Number] struct {
 	// frame, and the ticks are zero-based, so the character at the tick t begins at base+t*hop.
 	base    int64
 	started bool
+	from    int64 // the first offset of the past frames that this decoder reads, see DecodeFrom
 }
 
 // CharacterDecoded takes each character of the decoder of this channel and makes the event. The
@@ -68,7 +78,7 @@ func (d *channelDecoder[S, F]) CharacterDecoded(character cw.Character) {
 	d.reporter.emitChannelCharacterReceived(d.channel, character.Rune, d.base+character.Start*d.hop)
 }
 
-func NewDecodeStage[S, F dsp.Number](mapping *dsp.FrequencyMapping[F], blockSize int, sampleRate int, hop int, reporter characterReporter[F]) *DecodeStage[S, F] {
+func NewDecodeStage[S, F dsp.Number](mapping *dsp.FrequencyMapping[F], blockSize int, sampleRate int, hop int, pastFrames int, reporter characterReporter[F]) *DecodeStage[S, F] {
 	result := &DecodeStage[S, F]{
 		mapping:    mapping,
 		blockSize:  blockSize,
@@ -77,6 +87,10 @@ func NewDecodeStage[S, F dsp.Number](mapping *dsp.FrequencyMapping[F], blockSize
 		reporter:   reporter,
 
 		channels: make(map[core.ChannelID]*channelDecoder[S, F]),
+		past:     make([]pastFrame[S], max(0, pastFrames)),
+	}
+	for i := range result.past {
+		result.past[i].spectrum = make(dsp.Block[S], blockSize)
 	}
 	result.updateLimits()
 
@@ -118,6 +132,7 @@ func (d *DecodeStage[S, F]) ChannelCreated(channel core.Channel[F]) {
 		bin:      d.mapping.FrequencyToBin(channel.Frequency),
 		reporter: d.reporter,
 		hop:      int64(d.hop),
+		from:     math.MaxInt64,
 	}
 	// the demodulator needs its sink at the construction, so the decoder of the channel must exist
 	// before it
@@ -125,6 +140,13 @@ func (d *DecodeStage[S, F]) ChannelCreated(channel core.Channel[F]) {
 
 	d.channels[channel.ID] = decoder
 	d.order = append(d.order, decoder)
+}
+
+func (d *DecodeStage[S, F]) DecodeFrom(id core.ChannelID, offset int64) {
+	// the offset in the stream at which the signal of a new channel began, see start
+	if decoder, ok := d.channels[id]; ok && !decoder.started {
+		decoder.from = offset
+	}
 }
 
 // WPMOf gives the speed of the given channel, or 0 while the decoder of that channel did not
@@ -176,8 +198,7 @@ func (d *DecodeStage[S, F]) FollowChannels(source channelSource[F]) {
 func (d *DecodeStage[S, F]) Process(frame *SpectralFrame[S, F]) {
 	for _, decoder := range d.order {
 		if !decoder.started {
-			decoder.base = frame.Offset
-			decoder.started = true
+			d.start(decoder, frame.Offset)
 		}
 
 		// A channel that is not active has no signal, and the bins of its envelope hold only noise.
@@ -204,6 +225,45 @@ func (d *DecodeStage[S, F]) Process(frame *SpectralFrame[S, F]) {
 		decoder.envelope = envelopeOf(frame.Spectrum, decoder.bin)
 		decoder.demodulator.Tick(decoder.envelope)
 	}
+	d.remember(frame)
+}
+
+func (d *DecodeStage[S, F]) start(decoder *channelDecoder[S, F], offset int64) {
+	// The tracker confirms a channel one CW window after the first peak of its signal, so a decoder
+	// that begins at the confirmation loses the beginning of the transmission, and that is the "cq"
+	// of a call. The new decoder therefore reads the past frames from the offset of DecodeFrom on,
+	// before it takes the frame of now. The signal was there in those frames, because the tracker
+	// saw its peaks, so the state of the channel does not matter here. See doc/architecture.md,
+	// section 6.4.
+	decoder.started = true
+	decoder.base = offset
+	first := true
+	for i := range d.pastCount {
+		past := &d.past[(d.pastNext-d.pastCount+i+len(d.past))%len(d.past)]
+		if past.offset < decoder.from {
+			continue
+		}
+		if first {
+			decoder.base = past.offset
+			first = false
+		}
+		decoder.envelope = 0
+		if d.inSpectrum(decoder.channel.Frequency) {
+			decoder.envelope = envelopeOf(past.spectrum, decoder.bin)
+		}
+		decoder.demodulator.Tick(decoder.envelope)
+	}
+}
+
+func (d *DecodeStage[S, F]) remember(frame *SpectralFrame[S, F]) {
+	if len(d.past) == 0 {
+		return
+	}
+	past := &d.past[d.pastNext]
+	past.offset = frame.Offset
+	copy(past.spectrum, frame.Spectrum)
+	d.pastNext = (d.pastNext + 1) % len(d.past)
+	d.pastCount = min(d.pastCount+1, len(d.past))
 }
 
 // envelopeOf sums the bins around the given center bin. The spectrum holds linear power, and a sum

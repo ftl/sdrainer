@@ -57,7 +57,7 @@ func newTestDecodeStageWithReporter(t *testing.T) (*DecodeStage[float32, float64
 
 	mapping := dsp.NewFrequencyMapping[float64](decodeSampleRate, decodeBlockSize, decodeCenter)
 	reporter := &recordingCharacterReporter{}
-	stage := NewDecodeStage[float32, float64](mapping, decodeBlockSize, decodeSampleRate, decodeHop, reporter)
+	stage := NewDecodeStage[float32, float64](mapping, decodeBlockSize, decodeSampleRate, decodeHop, 0, reporter)
 
 	return stage, mapping, reporter
 }
@@ -426,4 +426,32 @@ func TestDecodeStageKeepsTheTimeBaseOverAnIdlePeriod(t *testing.T) {
 	require.NotEmpty(t, reporter.offsets)
 	assert.GreaterOrEqual(t, reporter.offsets[0], int64(idleFrames*decodeHop),
 		"a character after the idle period must not have a position inside it")
+}
+
+func TestDecodeStageReadsThePastFramesOfANewChannel(t *testing.T) {
+	const pastFrames = 4
+	run := func(from int64, setFrom bool) *channelDecoder[float32, float64] {
+		mapping := dsp.NewFrequencyMapping[float64](decodeSampleRate, decodeBlockSize, decodeCenter)
+		stage := NewDecodeStage[float32, float64](mapping, decodeBlockSize, decodeSampleRate, decodeHop, pastFrames, &recordingCharacterReporter{})
+		frame := func(i int) *SpectralFrame[float32, float64] {
+			result := newDecodeFrame(mapping, decodeSignal, decodeMarkLevel)
+			result.Offset = int64(i * decodeHop)
+			return result
+		}
+		for i := range 6 {
+			stage.Process(frame(i))
+		}
+		stage.ChannelCreated(testChannel("1", decodeSignal))
+		if setFrom {
+			stage.DecodeFrom("1", from)
+		}
+		stage.Process(frame(6))
+		stage.DecodeFrom("1", 0) // a decoder that started reads no past frames again
+		stage.Process(frame(7))
+		return stage.channels["1"]
+	}
+
+	assert.Equal(t, int64(3*decodeHop), run(3*decodeHop, true).base, "the first past frame at the offset of DecodeFrom")
+	assert.Equal(t, int64(2*decodeHop), run(0, true).base, "the oldest past frame, when the signal began before it")
+	assert.Equal(t, int64(6*decodeHop), run(0, false).base, "no past frame without DecodeFrom")
 }

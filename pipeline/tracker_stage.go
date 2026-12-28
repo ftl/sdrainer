@@ -49,6 +49,7 @@ type trackedSignal[F dsp.Number] struct {
 	detections int
 	firstFrame uint64
 	lastFrame  uint64
+	decodeFrom int64 // the offset in the stream from which the decoder of the channel reads, see DecodeStage.DecodeFrom
 
 	// maxSNR is the strongest peak that this signal ever matched, in dB.
 	maxSNR float64
@@ -140,6 +141,7 @@ type TrackerStage[S, F dsp.Number] struct {
 	nextID  int
 	// CallsignHeard comes from the decode tier, which has no frame of the detection tier
 	sequence uint64
+	offset   int64 // the offset of the frame of sequence in the stream
 
 	cwWindow         int
 	maxLag           int
@@ -202,6 +204,15 @@ func (t *TrackerStage[S, F]) Channels() []core.Channel[F] {
 
 // channelOf gives the current data of a channel. The frequency, the SNR and the state all change
 // over the life of a channel.
+func (t *TrackerStage[S, F]) decodeFromOf(id core.ChannelID) (int64, bool) {
+	for _, signal := range t.signals {
+		if signal.channel.ID == id {
+			return signal.decodeFrom, true
+		}
+	}
+	return 0, false
+}
+
 func (t *TrackerStage[S, F]) channelOf(id core.ChannelID) (core.Channel[F], bool) {
 	for _, signal := range t.signals {
 		if signal.channel.ID == id {
@@ -213,6 +224,7 @@ func (t *TrackerStage[S, F]) channelOf(id core.ChannelID) (core.Channel[F], bool
 
 func (t *TrackerStage[S, F]) Process(frame *SpectralFrame[S, F]) {
 	t.sequence = frame.Sequence
+	t.offset = frame.Offset
 	for i := range frame.Peaks {
 		t.matchPeak(&frame.Peaks[i], frame)
 	}
@@ -233,6 +245,7 @@ func (t *TrackerStage[S, F]) matchPeak(peak *dsp.Peak[S, F], frame *SpectralFram
 			detections: 1,
 			firstFrame: frame.Sequence,
 			lastFrame:  frame.Sequence,
+			decodeFrom: frame.Offset,
 			envelope:   make([]bool, t.cwWindow),
 			maxSNR:     snr,
 		})
@@ -526,6 +539,8 @@ func (t *TrackerStage[S, F]) reviewSNR(signal *trackedSignal[F], sequence uint64
 		t.reporter.emitChannelDestroyed(signal.channel)
 	case !signal.reported && strong:
 		signal.reported = true
+		// the decoder of the first report already gave the text until now
+		signal.decodeFrom = t.offset
 		t.reporter.emitChannelCreated(signal.channel)
 	}
 }
