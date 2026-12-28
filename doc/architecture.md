@@ -1699,6 +1699,23 @@ This is the format that `tools/iqscore.py` of
 synthetic I/Q test bands can measure SDRainer. `tools/iqgen.py --float` writes
 those bands as WAV files, and `replay` reads them (section 2.5).
 
+`make benchmark-vail` does all steps:
+
+1. It clones vail-decoder at a fixed commit into `VAIL_DIR` (default
+   `/tmp/vail-decoder`).
+2. It generates the 6 bands of the suite at 96 kHz, one time. This takes
+   approximately 35 s.
+3. It builds SDRainer.
+4. It replays each band with `--json` and scores the lines with `iqscore.py`.
+   The center frequency of a band comes from its file name.
+
+The target needs git, python3 and numpy. The scores go to stdout,
+`${VAIL_DIR}/report.json` holds the full report, and `${VAIL_DIR}/lines` holds
+the lines of each band. The scorer gives a station a frequency tolerance of
+25 Hz. A channel is much wider ("The width of a match" in section 6.3), so two
+stations of one QSO often give one channel, and the scorer then counts one of
+the two as not found.
+
 ## 9. The components: the outputs
 
 ### 9.1 `cluster`

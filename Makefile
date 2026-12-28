@@ -33,3 +33,23 @@ build:
 .PHONY: run
 run: build
 	go run .
+
+# The synthetic I/Q bands of vail-decoder, see doc/architecture.md, section 8.5. It needs git,
+# python3 and numpy.
+VAIL_DIR ?= /tmp/vail-decoder
+VAIL_COMMIT ?= d0c7d8dd49e8af67e3ce48df09831d909cd5aaab
+VAIL_SUITE = ${VAIL_DIR}/suite
+VAIL_RATE = 96000
+
+${VAIL_DIR}/tools/iqgen.py:
+	git clone https://github.com/TheRealKamisama/vail-decoder ${VAIL_DIR}
+	git -C ${VAIL_DIR} checkout ${VAIL_COMMIT}
+
+${VAIL_SUITE}/band_14040000Hz.truth.json: ${VAIL_DIR}/tools/iqgen.py
+	python3 -I ${VAIL_DIR}/tools/iqgen.py --suite ${VAIL_SUITE} --rate ${VAIL_RATE} --float
+
+.PHONY: benchmark-vail
+benchmark-vail: build ${VAIL_SUITE}/band_14040000Hz.truth.json
+	python3 -I ${VAIL_DIR}/tools/iqscore.py --suite ${VAIL_SUITE} --jobs 3 \
+		--report ${VAIL_DIR}/report.json --save-lines ${VAIL_DIR}/lines \
+		--run 'f={wav}; c=$${f##*_}; ${CURDIR}/${BINARY_NAME} replay --iq-filename "$$f" --iq-sample-rate ${VAIL_RATE} --center $${c%Hz.wav} --json'
