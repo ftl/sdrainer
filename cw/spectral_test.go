@@ -2,7 +2,6 @@ package cw
 
 import (
 	"bytes"
-	"math"
 	"testing"
 	"time"
 
@@ -58,7 +57,8 @@ func TestSpectralDemodulator_FindsTheKeyingWithoutAThreshold(t *testing.T) {
 	d.decoder.stop()
 
 	assert.Equal(t, "paris", decoded(buffer))
-	assert.Greater(t, d.MarkLevel(), d.SpaceLevel(), "the mark level must be above the space level")
+	// the level of the marks follows the silence at the end, but the held level keeps the mark
+	assert.Greater(t, d.heldLevel, d.SpaceLevel(), "the held level must be above the space level")
 }
 
 func TestSpectralDemodulator_IgnoresTheAbsoluteLevel(t *testing.T) {
@@ -101,48 +101,16 @@ func TestSpectralDemodulator_IgnoresTheAbsoluteLevel(t *testing.T) {
 	}
 }
 
-func TestSpectralDemodulator_HysteresisStopsTheChatterOnAnEdge(t *testing.T) {
+func TestSchmittTriggerStopsTheChatterOnAnEdge(t *testing.T) {
 	const (
-		sampleRate = 48000
-		blockSize  = 512
+		middle = 10.0
+		margin = 2.0
 	)
-	buffer := bytes.NewBuffer([]byte{})
-	d := NewSpectralDemodulator[float64](NewTextSink(buffer), sampleRate, blockSize)
 
-	// give the demodulator two clear levels
-	for range 200 {
-		d.Tick(100)
-		d.Tick(0)
-	}
-	require.Greater(t, d.MarkLevel(), d.SpaceLevel())
-
-	// The demodulator makes its decision in the amplitude, so the limits of this test come from the
-	// amplitude too. Tick takes the power, so each limit goes back into that domain with a square.
-	markAmplitude := math.Sqrt(d.MarkLevel())
-	spaceAmplitude := math.Sqrt(d.SpaceLevel())
-	middle := spaceAmplitude + decisionFraction*(markAmplitude-spaceAmplitude)
-	margin := defaultHysteresis * (markAmplitude - spaceAmplitude)
-	power := func(amplitude float64) float64 { return amplitude * amplitude }
-
-	// The assertions use the state of the trigger and not the value of Tick, because Tick gives the
-	// state after the debouncer and that one needs more than one tick of the same value.
-	decide := func(value float64) bool {
-		d.Tick(value)
-		return d.state
-	}
-
-	// a value exactly in the middle must not switch the state on
-	d.state = false
-	assert.False(t, decide(power(middle)), "the middle must not switch on")
-	// but a value above the upper limit must
-	d.state = false
-	assert.True(t, decide(power(middle+2*margin)), "above the upper limit must switch on")
-	// a value in the middle must not switch the state off again
-	d.state = true
-	assert.True(t, decide(power(middle)), "the middle must not switch off")
-	// but a value below the lower limit must
-	d.state = true
-	assert.False(t, decide(power(middle-2*margin)), "below the lower limit must switch off")
+	assert.False(t, schmittTrigger(false, middle, middle, margin), "the middle must not switch on")
+	assert.True(t, schmittTrigger(false, middle+2*margin, middle, margin), "above the upper limit must switch on")
+	assert.True(t, schmittTrigger(true, middle, middle, margin), "the middle must not switch off")
+	assert.False(t, schmittTrigger(true, middle-2*margin, middle, margin), "below the lower limit must switch off")
 }
 
 func TestSpectralDemodulator_Reset(t *testing.T) {
@@ -263,9 +231,10 @@ func TestSpectralDemodulator_ReportsNoMarkBeforeItKnowsTheLevels(t *testing.T) {
 	for range d.minLevelCount {
 		d.Tick(0)
 	}
-	// the debouncer needs the same value for more than one tick, see debounceDits
+	// the debouncer needs the same value for more than one tick, see debounceDits, and the
+	// state of a value comes only after the lookahead
 	var mark bool
-	for range d.signalDebouncer.Threshold() {
+	for range d.Delay() + d.signalDebouncer.Threshold() {
 		mark = d.Tick(100)
 	}
 	assert.True(t, mark, "with two levels a high value is a mark")

@@ -92,9 +92,10 @@ func (d *channelDecoder[S, F]) tick(envelope S) {
 	case !state && d.marking:
 		// after the tick, so that the units hold this mark, as the decoder used them
 		markUnit, gapUnit, wordGap := d.demodulator.Units()
+		delay := int64(d.demodulator.Delay())
 		d.reporter.emitChannelMarkReceived(d.channel, Mark{
-			Start:    d.base + d.markStart*d.hop,
-			End:      d.base + d.ticks*d.hop,
+			Start:    d.base + (d.markStart-delay)*d.hop,
+			End:      d.base + (d.ticks-delay)*d.hop,
 			MarkUnit: markUnit * float64(d.hop),
 			GapUnit:  gapUnit * float64(d.hop),
 			WordGap:  wordGap * float64(d.hop),

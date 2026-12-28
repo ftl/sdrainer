@@ -1481,8 +1481,9 @@ Noise: the error rate of a transmission of 231 characters at 35 WPM.
 A value that is too high loses a mark that the noise makes weaker. A value that
 is too low makes a mark out of a peak of the noise in a gap.
 
-**The level of the marks goes down with 750 ms.** It follows each mark upwards
-at once, and it then decays. Without that decay it holds the loudest mark of the
+**The held level goes down with 750 ms.** It follows each mark upwards at once,
+and it then decays. Until 2026-12-28 it was the level of the marks; it is now
+one of its lower limits (see "The level of the marks follows a fade" below). Without that decay it holds the loudest mark of the
 whole window of 2.88 s: a measurement of a real signal shows that 17 % of its
 marks stand more than 6 dB below that value, and the detector loses them or it
 cuts them into pieces.
@@ -1507,7 +1508,7 @@ marks in Rayleigh fading: 8.5 % of the marks of the stations at 0 dB or more are
 missed. Two changes that let the level follow a fade were measured and rejected
 (2026-12-28):
 
-| Variant | Rayleigh: missed | Rayleigh: merged | Keyer: gap class | Running ≥ 0 dB spotted | Transcriptions: mean, over the limit |
+| Variant | Rayleigh: missed | Rayleigh: merged | Keyer: gap class | Running ≥ 0 dB spotted | Transcriptions: mean, failed test entries |
 |---|---|---|---|---|---|
 | 750 ms, now | 8.5 | 8.8 | 2.4 | 36/67 | 0.330, 0 |
 | a decay of 200 ms while the state is a mark | 4.0 | 11.9 | 2.7 | 35/67 | 0.338, 10 |
@@ -1524,9 +1525,77 @@ missed. Two changes that let the level follow a fade were measured and rejected
   change, and more gaps get the wrong class.
 
 None of the variants spots more stations or gives better transcriptions. A level
-of the marks alone cannot follow a fade without these costs. A limit that uses
-the level of the noise does not depend on the level of the marks, but that is not
-measured yet.
+of the marks alone cannot follow a fade without these costs.
+
+**The level of the marks follows a fade.** The decision for a frame waits for
+150 ms (`lookaheadTime`). The level of the marks is then the largest of three
+values:
+
+```mermaid
+flowchart LR
+    W["the maximum of the frames<br/>150 ms after the frame,<br/>150 ms or 3 dits before it"] --> M["level of the marks"]
+    H["0.25 × the held level<br/>(750 ms or 12 dits)"] --> M
+    N["15 × the mean of the noise"] --> M
+    M --> D["decision at 35 %<br/>of the span (amplitude)"]
+```
+
+- **The window around the frame.** A fade takes the frames on both sides of a
+  frame down, so the level goes down with the fade. The falling edge of a mark
+  cannot take the level down, because the window still holds the mark: that
+  was the defect of the fast decay above. The window reaches back at least 3
+  dits of the speed of the decoder (`lookbackDits`), so at a low speed it holds
+  a mark in each gap between two characters.
+- **The noise floor.** In a gap that is longer than the window, the window holds
+  only noise, and its maximum gives marks from the noise. The level therefore
+  stays at least 15 times (11.8 dB) above the mean of the noise
+  (`noiseFloorRatio`). The mean comes from the frames that the demodulator
+  decides as gaps, with a time constant of 1 s. It begins only when the window
+  holds that contrast, and then at the minimum of the window. The decoder of a
+  channel begins inside the signal, so its first window can hold one long mark
+  and nothing else: a mean that began there put the floor 10 times above the
+  marks, and the demodulator lost the first seconds of the signal.
+- **The held level.** A long word gap after a strong signal stays protected: the
+  level stays at least 0.25 times the held level (`heldLevelRatio`), thus 12 dB
+  below the last strong mark. At a low speed a word gap is longer than 750 ms,
+  so the decay lasts at least 12 dits (`heldDecayDits`).
+
+The cost is 150 ms more delay for each character, and a signal that shows less
+than 11.8 dB of contrast gets no floor, thus the decision of before.
+
+The measurement (2026-12-28), with the learned word limit of section 7.2:
+
+| Variant | Running ≥ 0 dB spotted | Busted | Fading band, running ≥ 0 dB | Rayleigh: missed | Keyer: gap class | Transcriptions: mean, failed test entries |
+|---|---|---|---|---|---|---|
+| the held level, before | 39/67 | 1 | 1/11 | 8.5 | 2.4 | 0.324, 0 |
+| window ±150 ms, no floor | 7/67 | 1 | 0/11 | 3.1 | 7.7 | 0.408, 38 |
+| the floor 15, no window | 40/67 | 1 | 1/11 | 10.1 | 1.5 | 0.310, 4 |
+| window ±150 ms, floor 10 | 37/67 | 0 | 3/11 | 4.5 | 1.6 | 0.304, 15 |
+| window ±150 ms, floor 20 | 44/67 | 1 | 3/11 | 11.1 | 1.3 | 0.282, 9 |
+| window ±300 ms, floor 10 | 41/67 | 2 | 1/11 | 9.4 | 1.6 | 0.329, 16 |
+| **window ±150 ms, floor 15, held level, 3 and 12 dits** | **42/67** | **0** | **3/11** | **6.7** | **1.4** | **0.285, 4** |
+
+"Failed test entries" counts the failed entries of
+`TestDecodeOfTranscribedRecordings` with the limits of before: a transcription
+over its limit fails, and its recording fails with it, so one transcription
+gives 2 entries. The 4 entries of the last row are 2 transcriptions, one weak
+station and one station that lost one "cq", and they got new limits. Over the
+93 transcriptions, 54 became better and 23 worse. The rows above the last one
+come from the development, partly with an earlier start of the mean of the
+noise.
+
+- **A higher floor loses weak stations.** At 20, a station at 0 dB of the
+  benchmark is near the floor: the benchmark scale counts the noise in 2500 Hz,
+  and the envelope of 3 bins holds only 141 Hz of it, thus approximately 12.5
+  dB more. Slow fading (qsb) loses 27 % of its marks at 20, and 14 % at 15.
+- **A held decay of 24 or 36 dits** protects the gaps at 5 WPM better, but it
+  holds the level over a fade at a normal speed as well: 41 and 40 of 67.
+- **A noise mean that falls fast** (100 ms) and rises slowly would correct a bad
+  start at once, but it follows the frames of the noise that are near 0 and the
+  floor goes too low: the unit tests at 20 dB got more errors.
+
+At 5 WPM and 20 dB, a rest of approximately 3 % errors stays
+(`TestDecoder_ErrorsAtALowSpeedAreOnlyAtTheStart`): a word gap of 1.7 s holds a
+few marks of the noise, which the held level does not stop completely.
 
 **The demodulator waits before its first decision.** A demodulator that starts
 knows neither level, so the span is 0 and each value above 0 would be a mark.
@@ -1584,9 +1653,9 @@ class. The word limit is 1.6 times that value, but at least 5 dits.
 
 **Why not a limit between two classes.** A split of the window into two classes
 (two means on the logarithm) with the limit between them was measured first. It
-made the real recordings worse (mean error rate 0.330 to 0.335, 9 transcriptions
-over their limit): the long class holds the word gaps and also the pauses of the
-operator, and the limit follows the pauses. In a contest the word gaps are short,
+made the real recordings worse (mean error rate 0.330 to 0.335, 9 failed test
+entries, see section 7.1 for the count): the long class holds the word gaps and
+also the pauses of the operator, and the limit follows the pauses. In a contest the word gaps are short,
 and the words of the exchange ran together: `la3bo gd 5nn 198` became
 `la3bogd5nn198`.
 
@@ -1594,7 +1663,7 @@ The measurement (2026-12-28). "Gap class" is the part of the gaps between two
 matched marks with the wrong class, from `tools/markscore` for the stations at 0
 dB or more:
 
-| Variant | Running ≥ 0 dB spotted | Gap class: all, hand, bug, keyer | Transcriptions: mean, over the limit |
+| Variant | Running ≥ 0 dB spotted | Gap class: all, hand, bug, keyer | Transcriptions: mean, failed test entries |
 |---|---|---|---|
 | fixed 5 dits | 36/67 | 5.0, 10.0, 6.8, 2.4 | 0.330, 0 |
 | two classes, limit between them | 38/67 | 3.8, 6.9, -, 2.9 | 0.341, 13 |
@@ -1986,8 +2055,8 @@ The "alone" and "plain" rows come from a one-off variant of the tool, not from
 - **Rayleigh fading loses marks.** 8 % are missed, and 10 % at 10 dB or more,
   with almost no merged or spurious marks. That agrees with a level of the marks
   that falls too slowly (`markDecayTime` 750 ms): a mark in a fade stays under
-  the limit. A faster level removes most of the missed marks, but it costs more
-  than it gives (section 7.1, "The level of the marks goes down with 750 ms").
+  the limit. The level of the marks that follows a fade (section 7.1) takes the
+  missed marks from 8.5 % to 6.7 %.
 - **Slow fading (qsb) gives extra marks.** 6.5 % spurious and 5 % merged. The
   probable cause is a limit that is too near the noise while the signal is weak.
   This is also not confirmed yet.

@@ -78,13 +78,31 @@ const (
 	// still wrong.
 	debounceDits = 0.25
 
-	// markDecayTime is the time constant with which the level of the marks goes down. The level
+	// markDecayTime is the time constant with which the held level of the marks goes down. The level
 	// follows each mark upwards at once, and without the decay it holds the loudest mark of the
 	// whole window: a signal that fades then has marks far below that level, and the detector loses
 	// them. See section 7.1 of doc/architecture.md.
 	//
 	// 0 switches the decay off, and the level is then the maximum over the window.
 	markDecayTime = 750 * time.Millisecond
+
+	// The level of the marks follows a fade. The decision for a frame waits for lookaheadTime, and
+	// the level of the marks is then the maximum of the frames up to lookaheadTime before and after
+	// it: a fade takes the frames on both sides down, so the level goes down with the fade, and the
+	// falling edge of a mark cannot take it down, because the window still holds the mark. The held
+	// level alone lost each mark that a Rayleigh fade took more than 6 dB below the last strong mark.
+	// See section 7.1 of doc/architecture.md.
+	lookaheadTime = 150 * time.Millisecond
+	lookbackDits  = 3 // the window reaches back at least this far, so it holds a mark in each gap between two characters at a low speed
+
+	// Two lower limits keep the level of the marks away from the noise in a gap that is longer than
+	// the window. noiseFloorRatio is the lowest level as a multiple of the mean of the noise: a
+	// signal with less contrast gives no marks. heldLevelRatio is the lowest level as a part of the
+	// held level, so a long gap after a strong signal does not go down to the noise.
+	noiseFloorRatio = 15
+	heldLevelRatio  = 0.25
+	heldDecayDits   = 12
+	noiseTime       = time.Second // the time constant of the mean of the noise
 )
 
 // SpectralDemodulator demodulates a CW signal detected in a spectral representation of the
@@ -103,7 +121,12 @@ type SpectralDemodulator[M dsp.Number] struct {
 	minLevelCount int
 	minDebounce   int
 	markDecay     float64
+	lookahead     int
+	noiseFactor   float64
+	ticks         int
 	count         int
+	heldLevel     float64
+	noiseLevel    float64
 	markLevel     float64
 	spaceLevel    float64
 	state         bool
@@ -127,7 +150,21 @@ func NewSpectralDemodulator[M dsp.Number](sink CharacterSink, sampleRate int, ho
 		maxWindow:     maxWindow,
 		minLevelCount: max(1, maxWindow/levelFillDivisor),
 		markDecay:     markDecay(tickInterval, markDecayTime),
+		lookahead:     lookaheadTicks(tickInterval),
+		noiseFactor:   1 - markDecay(tickInterval, noiseTime),
 	}
+}
+
+func lookaheadTicks(tickInterval time.Duration) int {
+	if tickInterval <= 0 {
+		return 0
+	}
+	return int(math.Round(lookaheadTime.Seconds() / tickInterval.Seconds()))
+}
+
+func (d *SpectralDemodulator[M]) Delay() int {
+	// the count of the ticks between a value and the state that Tick gives for it
+	return d.lookahead
 }
 
 // markDecay gives the factor by which the level of the marks goes down with each tick, for the
@@ -177,7 +214,10 @@ func (d *SpectralDemodulator[M]) SetScope(scope core.ScopeService) {
 
 func (d *SpectralDemodulator[M]) Reset() {
 	d.envelope.Reset()
+	d.ticks = 0
 	d.count = 0
+	d.heldLevel = 0
+	d.noiseLevel = 0
 	d.markLevel = 0
 	d.spaceLevel = 0
 	d.state = false
@@ -203,8 +243,16 @@ func (d *SpectralDemodulator[M]) Units() (mark, gap, wordGap float64) {
 // Tick puts the next value of the signal envelope into the demodulator and returns the state of
 // the keying. The demodulator finds its own decision level, so the caller needs no threshold.
 func (d *SpectralDemodulator[M]) Tick(value M) bool {
-	level := float64(value)
-	d.updateLevels(level)
+	d.updateLevels(float64(value))
+	d.ticks++
+	if d.ticks <= d.lookahead {
+		// the first frames have no frames after them yet, and the decoder counts only the
+		// frames that it gets, so its ticks stay the ticks of the frames
+		return false
+	}
+	level := d.envelope.Get(d.lookahead + 1)
+	lookback := max(d.lookahead, int(math.Ceil(lookbackDits*float64(d.decoder.dit()))))
+	d.markLevel = max(d.envelope.Max(d.lookahead+1+lookback), heldLevelRatio*d.heldLevel, noiseFloorRatio*d.noiseLevel)
 
 	// The decision uses the amplitude and not the power, because the two edges of a mark must move
 	// by the same time. The window of the spectral analysis slides over the edge of a mark, so the
@@ -222,18 +270,17 @@ func (d *SpectralDemodulator[M]) Tick(value M) bool {
 	middle := spaceAmplitude + decisionFraction*span
 	margin := d.hysteresis * span
 
-	switch {
-	case d.count < d.minLevelCount || span <= 0:
+	if d.count < d.minLevelCount || span <= 0 {
 		// The window holds only one level, so it saw no mark and no gap yet, or only one of the
 		// two. The limit and the margin are then 0, and each value above 0 would be a mark: the
 		// demodulator would report a mark in the silence. It knows nothing here, so it reports a
 		// gap.
 		d.state = false
-	case d.state:
-		// a Schmitt trigger: the limit to switch on is above the limit to switch off
-		d.state = amplitude >= middle-margin
-	default:
-		d.state = amplitude >= middle+margin
+	} else {
+		d.state = schmittTrigger(d.state, amplitude, middle, margin)
+		if !d.state {
+			d.updateNoise(level)
+		}
 	}
 
 	d.signalDebouncer.SetThreshold(max(d.minDebounce, d.decoder.debounceTicks(debounceDits)))
@@ -243,6 +290,29 @@ func (d *SpectralDemodulator[M]) Tick(value M) bool {
 	d.scopeDemod(middle*middle, level, d.state, debounced)
 
 	return debounced
+}
+
+func schmittTrigger(state bool, amplitude float64, middle float64, margin float64) bool {
+	// the limit to switch on is above the limit to switch off
+	if state {
+		return amplitude >= middle-margin
+	}
+	return amplitude >= middle+margin
+}
+
+func (d *SpectralDemodulator[M]) updateNoise(level float64) {
+	if d.noiseLevel == 0 {
+		// The decoder of a channel begins inside the signal, so its first frames can be one long
+		// mark, and a gap of that window is a part of the mark. The mean of the noise begins only
+		// when the window holds the contrast that the floor asks for anyway, and then at the
+		// minimum of the window, which is below the mean: the floor begins too low and not too
+		// high.
+		if d.heldLevel < noiseFloorRatio*d.spaceLevel {
+			return
+		}
+		d.noiseLevel = d.spaceLevel
+	}
+	d.noiseLevel += d.noiseFactor * (level - d.noiseLevel)
 }
 
 // updateLevels takes the maximum and the minimum over the last levelWindowDits dits. A window over
@@ -258,12 +328,15 @@ func (d *SpectralDemodulator[M]) updateLevels(level float64) {
 	// because the decoder gets its speed from this demodulator: a window that is too short gives a
 	// wrong state, the wrong state gives a wrong speed, and the two never recover.
 	//
-	// The level of the marks follows each mark upwards at once and it goes down with markDecayTime,
-	// so a loud mark loses its weight while the window still holds it.
+	// The held level follows each mark upwards at once and it goes down with markDecayTime, so a
+	// loud mark loses its weight while the window still holds it.
 	if d.markDecay < 1 {
-		d.markLevel = math.Max(level, d.markLevel*d.markDecay)
+		// A word gap at a low speed is longer than markDecayTime, so the decay also lasts at least
+		// heldDecayDits.
+		decay := max(d.markDecay, math.Exp(-1/(heldDecayDits*float64(d.decoder.dit()))))
+		d.heldLevel = math.Max(level, d.heldLevel*decay)
 	} else {
-		d.markLevel = d.envelope.Max(d.count)
+		d.heldLevel = d.envelope.Max(d.count)
 	}
 	d.spaceLevel = d.envelope.Min(d.count)
 }
