@@ -650,7 +650,7 @@ func (p *Pipeline[S, F]) CenterFrequency() F {
 // The estimate of the noise floor starts again, because each bin has a different content after the
 // change. dsp.NoiseFloor gives the floor of the next frame directly, without the smoothing over the
 // time, so the floor is correct again with that frame.
-func (p *Pipeline[S, F]) applyCenterFrequency(detectionFrames chan *SpectralFrame[S, F], decodeFrames chan *SpectralFrame[S, F]) {
+func (p *Pipeline[S, F]) applyCenterFrequency(detectionFrames chan *SpectralFrame[S, F], decodeFrames chan *SpectralFrame[S, F], detectionEnd *frameEnd, decodeEnd *frameEnd) {
 	p.centerLock.Lock()
 	frequency := p.centerPending
 	p.centerLock.Unlock()
@@ -664,25 +664,45 @@ func (p *Pipeline[S, F]) applyCenterFrequency(detectionFrames chan *SpectralFram
 	// channel at that wrong frequency: a ghost of a real signal, at its frequency plus the shift. A
 	// candidate needs only ConfirmCount frames, thus approximately 85 ms, and the buffer holds up
 	// to frameBufferSize frames. The frames of the old band must therefore go away.
-	drainFrames(detectionFrames, p.framePool)
-	drainFrames(decodeFrames, p.decodeFramePool)
+	detectionEnd.skip(drainFrames(detectionFrames, p.framePool))
+	decodeEnd.skip(drainFrames(decodeFrames, p.decodeFramePool))
 }
 
 // drainFrames takes each frame that waits in the given channel and gives it back to its pool. It
-// does not block, and it also works with a channel that is closed or nil.
-func drainFrames[S, F dsp.Number](frames chan *SpectralFrame[S, F], pool *FramePool[S, F]) {
+// does not block, and it also works with a channel that is closed or nil. It gives the count of the
+// frames.
+func drainFrames[S, F dsp.Number](frames chan *SpectralFrame[S, F], pool *FramePool[S, F]) int {
+	count := 0
 	for {
 		select {
 		case frame := <-frames:
 			if frame == nil {
 				// the channel is closed, and Stop waits for the worker
-				return
+				return count
 			}
 			pool.ReturnFrame(frame)
+			count++
 		default:
-			return
+			return count
 		}
 	}
+}
+
+type frameEnd struct {
+	next int64 // the offset in the stream behind the last sample of the window of the next frame
+	hop  int64
+}
+
+func newFrameEnd(blockSize int, hop int) frameEnd {
+	if blockSize <= 0 {
+		// a tier that is switched off makes no frames, so its next frame never comes first
+		return frameEnd{next: math.MaxInt64}
+	}
+	return frameEnd{next: int64(blockSize), hop: int64(hop)}
+}
+
+func (e *frameEnd) skip(frames int) {
+	e.next += int64(frames) * e.hop
 }
 
 // Start begins the work of the pipeline. The caller must call Start before the first call of
@@ -754,41 +774,67 @@ func (p *Pipeline[S, _]) IQData(sampleRate int, samples []S) {
 		}
 	}
 
-	p.stft.Process(p.detectionFrames, samples)
-	p.decodeStft.Process(p.decodeFrames, samples)
+	// The worker takes the frames in the order of the stream and waits for the tier whose frame comes
+	// next, see run. One call with many samples would give each frame of one tier before the first
+	// frame of the other one, and a full channel of the first tier then blocks this goroutine while
+	// the worker waits for the other tier. A piece of one hop of the detection tier gives at most one
+	// detection frame.
+	piece := 2 * p.derived.Hop
+	for len(samples) > 0 {
+		n := min(piece, len(samples))
+		p.stft.Process(p.detectionFrames, samples[:n])
+		p.decodeStft.Process(p.decodeFrames, samples[:n])
+		samples = samples[n:]
+	}
 }
 
-// run takes the frames of the two tiers in one goroutine, so the stages need no lock. The two
-// streams are independent: the decode tier makes more frames than the detection tier, and the
-// worker can take a decode frame before the detection frame of the same time. A channel needs more
-// than one second before the tracker confirms it, so the decode tier starts long after that.
+// run takes the frames of the two tiers in one goroutine, so the stages need no lock. It takes them
+// in the order of the stream: the frame whose window ends first comes first, and the detection
+// frame comes first when both end at the same sample. The order therefore depends only on the
+// samples, and a replay of a recording gives the same result each time.
 func (p *Pipeline[S, F]) run(detectionFrames chan *SpectralFrame[S, F], decodeFrames chan *SpectralFrame[S, F], stopped chan struct{}) {
 	defer close(stopped)
 
+	detectionEnd := newFrameEnd(p.derived.BlockSize, p.derived.Hop)
+	decodeEnd := newFrameEnd(p.derived.DecodeBlockSize, p.derived.DecodeHop)
+
 	for detectionFrames != nil || decodeFrames != nil {
+		// The worker knows when the next frame of each tier ends, so it waits for the tier that
+		// comes next, and it never takes a frame only because it arrived first.
+		takeDetection := decodeFrames == nil || (detectionFrames != nil && detectionEnd.next <= decodeEnd.next)
+		frames := decodeFrames
+		if takeDetection {
+			frames = detectionFrames
+		}
+
 		select {
 		case <-p.centerChanged:
-			p.applyCenterFrequency(detectionFrames, decodeFrames)
-		case frame, open := <-detectionFrames:
-			if !open {
+			p.applyCenterFrequency(detectionFrames, decodeFrames, &detectionEnd, &decodeEnd)
+		case frame, open := <-frames:
+			switch {
+			case !open && takeDetection:
 				detectionFrames = nil
-				continue
-			}
-			p.detection.Process(frame)
-			p.tracker.Process(frame)
-			// the tracker follows the drift of a signal, and the decode tier must follow it too
-			p.decode.FollowChannels(p.tracker)
-			p.showFrame(frame)
-			p.framePool.ReturnFrame(frame)
-		case frame, open := <-decodeFrames:
-			if !open {
+			case !open:
 				decodeFrames = nil
-				continue
+			case takeDetection:
+				detectionEnd.skip(1)
+				p.processDetectionFrame(frame)
+			default:
+				decodeEnd.skip(1)
+				p.decode.Process(frame)
+				p.decodeFramePool.ReturnFrame(frame)
 			}
-			p.decode.Process(frame)
-			p.decodeFramePool.ReturnFrame(frame)
 		}
 	}
+}
+
+func (p *Pipeline[S, F]) processDetectionFrame(frame *SpectralFrame[S, F]) {
+	p.detection.Process(frame)
+	p.tracker.Process(frame)
+	// the tracker follows the drift of a signal, and the decode tier must follow it too
+	p.decode.FollowChannels(p.tracker)
+	p.showFrame(frame)
+	p.framePool.ReturnFrame(frame)
 }
 
 func (p *Pipeline[S, F]) showFrame(frame *SpectralFrame[S, F]) {

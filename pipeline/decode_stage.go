@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"math"
+	"slices"
 
 	"github.com/ftl/sdrainer/core"
 	"github.com/ftl/sdrainer/cw"
@@ -34,6 +35,7 @@ type DecodeStage[S, F dsp.Number] struct {
 	toFrequency   F
 
 	channels map[core.ChannelID]*channelDecoder[S, F]
+	order    []*channelDecoder[S, F] // the decoders in the order of their creation, so that the events of one frame come in the same order in each run
 }
 
 // channelSource gives the current data of a channel. The tracker implements it. The method is
@@ -122,6 +124,7 @@ func (d *DecodeStage[S, F]) ChannelCreated(channel core.Channel[F]) {
 	decoder.demodulator = cw.NewSpectralDemodulator[S](decoder, d.sampleRate, d.hop)
 
 	d.channels[channel.ID] = decoder
+	d.order = append(d.order, decoder)
 }
 
 // WPMOf gives the speed of the given channel, or 0 while the decoder of that channel did not
@@ -135,6 +138,9 @@ func (d *DecodeStage[S, F]) WPMOf(id core.ChannelID) int {
 }
 
 func (d *DecodeStage[S, F]) ChannelDestroyed(channel core.Channel[F]) {
+	if decoder, ok := d.channels[channel.ID]; ok {
+		d.order = slices.DeleteFunc(d.order, func(other *channelDecoder[S, F]) bool { return other == decoder })
+	}
 	delete(d.channels, channel.ID)
 }
 
@@ -168,7 +174,7 @@ func (d *DecodeStage[S, F]) FollowChannels(source channelSource[F]) {
 }
 
 func (d *DecodeStage[S, F]) Process(frame *SpectralFrame[S, F]) {
-	for _, decoder := range d.channels {
+	for _, decoder := range d.order {
 		if !decoder.started {
 			decoder.base = frame.Offset
 			decoder.started = true

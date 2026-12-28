@@ -421,9 +421,25 @@ the worker (one goroutine): detection, tracker, decode, callsign
 ```
 
 The STFT runs in the goroutine of the source, and only the frames go to the
-worker. The frames of the two tiers are independent: the decode tier makes 4
-frames while the detection tier makes 1, and the worker takes them in the order
-in which they arrive.
+worker. The decode tier makes 4 frames while the detection tier makes 1.
+
+**The worker takes the frames in the order of the stream.** The frame whose
+window ends first comes first, and the detection frame comes first when two
+frames end at the same sample. The worker knows the end of the next frame of
+each tier from the block size and the hop, so it waits for the tier that comes
+next. The decode stage takes its channels in the order of their creation, and
+not in the order of a map. The order therefore depends only on the samples, and a
+replay of one recording gives the same result each time. That is necessary for a benchmark:
+before, the worker took the frames in the order in which they arrived, and two
+replays of one band of the vail benchmark (section 8.5) differed in almost each
+line of their text.
+
+**`IQData` gives the samples to the STFT in pieces of one hop of the detection
+tier.** The worker waits for one tier, so the source must not block on the other
+one. One call with many samples would give each detection frame of the call
+before the first decode frame, and a full channel of detection frames would then
+block the source while the worker waits for a decode frame. A piece gives at
+most one detection frame.
 
 > **The alternative: one goroutine for each channel**, as a pool of workers. The
 > research proposed it. We did not need it: a measurement gives 87 times faster
@@ -2166,9 +2182,10 @@ the marker stands where the text has a word break anyway.
 
 **The limits are no target.** They guard against a change that makes the copy
 worse. Each of them stands approximately 15 % above the largest measured value,
-because the result of a run is not always the same: the worker takes the frames
-of the two tiers with a `select`, so the decode of a channel begins at another
-frame in each run.
+because the result of a run was not always the same: the worker took the frames
+of the two tiers with a `select`, so the decode of a channel began at another
+frame in each run. Since 2026-12-28 the worker takes them in the order of the
+stream (section 3.2), and each run gives the same result.
 
 ### 12.3 One signal that we do not decode correctly
 

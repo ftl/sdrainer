@@ -3,6 +3,8 @@ package replay
 import (
 	"encoding/json"
 	"io"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 
@@ -93,7 +95,8 @@ func (l *jsonLines) ChannelDestroyed(channel core.Channel[float64]) {
 func (l *jsonLines) close() {
 	l.mutex.Lock()
 	defer l.mutex.Unlock()
-	for id := range l.open {
+	// in a fixed order, so that a replay gives the same output each time
+	for _, id := range slices.Sorted(maps.Keys(l.open)) {
 		l.flush(id)
 	}
 }

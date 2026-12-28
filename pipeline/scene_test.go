@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"fmt"
 	"math"
 	"sync"
 	"testing"
@@ -209,9 +210,10 @@ func bestMatchDistance(expected string, actual string) int {
 // scene. The limits below come from a measurement over four runs, and they are not a target: make
 // them smaller when the decode gets better, and never make them larger without a reason.
 //
-// The text of a run is not the same in each run. The worker takes the frames of the two tiers with
-// a select, so the interleaving of the two streams decides at which frame the decoder of a channel
-// begins. This changes the characters of the cold start, and thus the error rate of a short text.
+// The limits come from the time when the text was not the same in each run: the worker took the
+// frames of the two tiers with a select, so the interleaving of the two streams decided at which
+// frame the decoder of a channel began. Now it takes them in the order of the stream, and each run
+// gives the same text.
 func TestPipelineDecodesEachSignalOfTheScene(t *testing.T) {
 	tt := []struct {
 		frequency    float64
@@ -250,4 +252,51 @@ func TestPipelineDecodesEachSignalOfTheScene(t *testing.T) {
 		assert.LessOrEqualf(t, bestMatchErrorRate(expected, actual), tc.maxErrorRate,
 			"%.0f Hz, %d WPM %s: %q", tc.frequency, wpm, tc.reason, actual)
 	}
+}
+
+type eventListener struct {
+	mutex  sync.Mutex
+	events []string
+}
+
+func (l *eventListener) record(event string) {
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
+	l.events = append(l.events, event)
+}
+
+func (l *eventListener) ChannelCharacterReceived(channel core.Channel[float64], character rune, offset int64) {
+	l.record(fmt.Sprintf("%s %.1f %q %d", channel.ID, channel.Frequency, character, offset))
+}
+
+func (l *eventListener) ChannelRunningCallsignDetected(channel core.Channel[float64]) {
+	l.record(fmt.Sprintf("%s callsign %s", channel.ID, channel.Callsign))
+}
+
+func sceneEvents(samples []float32, chunk int) []string {
+	listener := &eventListener{}
+	p := New[float32, float64](sceneConfig(10, 56), nil)
+	p.Notify(listener)
+	p.Start()
+	for len(samples) > 0 {
+		n := min(2*chunk, len(samples))
+		p.IQData(probeSampleRate, samples[:n])
+		samples = samples[n:]
+	}
+	p.Stop()
+	return listener.events
+}
+
+// TestPipelineGivesTheSameEventsForEachChunkSize checks that the worker takes the frames in the
+// order of the stream: the events depend only on the samples, and not on the timing of the
+// goroutines or the size of a call of IQData. One call with all samples also checks that the source
+// does not block while the worker waits for the other tier.
+func TestPipelineGivesTheSameEventsForEachChunkSize(t *testing.T) {
+	samples := make([]float32, 2*20*probeSampleRate)
+	sceneSource().Read(samples)
+
+	expected := sceneEvents(samples, probeChunk)
+	require.NotEmpty(t, expected)
+	assert.Equal(t, expected, sceneEvents(samples, 333))
+	assert.Equal(t, expected, sceneEvents(samples, len(samples)/2))
 }

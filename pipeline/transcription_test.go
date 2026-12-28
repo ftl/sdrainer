@@ -65,9 +65,9 @@ const (
 // −2040 Hz is strong and gives 0.22, and the station at −3244 Hz stands in 3 channels.
 //
 // A measurement over 25 runs on 2026-08-20 gave these values for test_14020_12k.iq. The limits stand approximately 15 %
-// above the largest one, because the result of a run is not always the same: the worker takes the
-// frames of the two tiers with a select, so the decode of a channel begins at another frame in each
-// run.
+// above the largest one, because the result of a run was not always the same: the worker took the
+// frames of the two tiers with a select, so the decode of a channel began at another frame in each
+// run. The stream order below removed that.
 //
 //	transcription   measured     limit  what is left of the error
 //	_-2040.txt      0.185–0.222  0.26   the first characters of the transmission
@@ -166,7 +166,7 @@ const (
 //	_-3478.txt       0.488–0.488  0.56   26 wpm, 13.3 dB
 //	_-3364.txt       0.488–0.488  0.56   26 wpm, 13.3 dB
 //	_-2888.txt       0.244–0.267  0.31   24 wpm, 20.8 dB
-//	_-2569.txt       0.286–0.286  0.33   29 wpm, 26.7 dB
+//	_-2569.txt       0.333        0.38   29 wpm, 26.7 dB, see the stream order below
 //	_-1971.txt       0.255–0.277  0.32   30 wpm, 21.9 dB
 //	_-1958.txt       0.255–0.277  0.32   30 wpm, 21.9 dB
 //	_-1178.txt       0.438–0.438  0.50   33 wpm, 14.0 dB
@@ -178,7 +178,7 @@ const (
 //	_4928.txt        0.085–0.085  0.10   32 wpm, 23.7 dB
 //	_5637.txt        0.305–0.305  0.35   31 wpm, 22.0 dB
 //	_6823.txt        0.390–0.390  0.45   32 wpm, 14.3 dB
-//	_7277.txt        0.146–0.146  0.17   26 wpm, 10.7 dB
+//	_7277.txt        0.188        0.22   26 wpm, 10.7 dB, see the stream order below
 //	_7527.txt        0.231–0.269  0.31   27 wpm, 22.9 dB
 //	_8795.txt        0.400–0.440  0.51   29 wpm, 12.0 dB
 //	_9527.txt        0.200–0.200  0.29   13 wpm, 24.5 dB, see the outlier below
@@ -208,8 +208,8 @@ const (
 //
 // **Two limits hold a rare outlier of the scheduling.** _-8474.txt and _9527.txt gave one value over
 // 30 runs each, 0.316 and 0.200, and one run of 15 under load gave 0.421 and 0.250. The reason is
-// the source of the variance that this file names above: the worker takes the frames of the two
-// tiers with a select, so the decode of a channel begins at another frame in each run. Both
+// the source of the variance that this file names above: the worker took the frames of the two
+// tiers with a select, so the decode of a channel began at another frame in each run. Both
 // transcriptions are short, 19 and 22 characters, so one character is 0.05 of the error rate and one
 // frame of difference moves the value far. The limits hold the outlier, and they are 0.48 and 0.29.
 //
@@ -217,6 +217,13 @@ const (
 // 13 characters and gives 0.846, and _-19218.txt holds 9 characters and gives 0.778. One wrong
 // character of a text of that length is 0.08 of the error rate. They stay in the set because the
 // test also asks that a channel exists at that offset at all.
+//
+// **The stream order.** Since 2026-12-28 the worker takes the frames of the two tiers in the order
+// of the stream, see Pipeline.run, so each run gives the same value. The ranges in the tables come
+// from the select before. 3 runs with the select and 1 run with the stream order gave 93 values:
+// the mean went from 0.372–0.376 to 0.371, 23 values fell below their range and 18 rose above it.
+// Two of them rose above their limit, _-2569.txt and _7277.txt of test_yo-hf-dx_1_48k.iq, and their
+// rows give the new value with a limit approximately 15 % above it.
 // A measurement over 15 runs on 2026-08-30 gave these values for the fifth recording,
 // test_yo-hf-dx_3_48k.iq. It is the second recording of the YO HF DX contest, 89 s of the 20 m band
 // at 48000, and it is the recording that showed the noise outside the passband of the receiver: see
@@ -303,7 +310,7 @@ var maxTranscriptionErrorRate = map[string]float64{
 	"test_yo-hf-dx_1_48k.iq_-3478.txt":  0.56,
 	"test_yo-hf-dx_1_48k.iq_-3364.txt":  0.56,
 	"test_yo-hf-dx_1_48k.iq_-2888.txt":  0.31,
-	"test_yo-hf-dx_1_48k.iq_-2569.txt":  0.33,
+	"test_yo-hf-dx_1_48k.iq_-2569.txt":  0.38,
 	"test_yo-hf-dx_1_48k.iq_-1971.txt":  0.32,
 	"test_yo-hf-dx_1_48k.iq_-1958.txt":  0.32,
 	"test_yo-hf-dx_1_48k.iq_-1178.txt":  0.50,
@@ -315,7 +322,7 @@ var maxTranscriptionErrorRate = map[string]float64{
 	"test_yo-hf-dx_1_48k.iq_4928.txt":   0.10,
 	"test_yo-hf-dx_1_48k.iq_5637.txt":   0.35,
 	"test_yo-hf-dx_1_48k.iq_6823.txt":   0.45,
-	"test_yo-hf-dx_1_48k.iq_7277.txt":   0.17,
+	"test_yo-hf-dx_1_48k.iq_7277.txt":   0.22,
 	"test_yo-hf-dx_1_48k.iq_7527.txt":   0.31,
 	"test_yo-hf-dx_1_48k.iq_8795.txt":   0.51,
 	"test_yo-hf-dx_1_48k.iq_9527.txt":   0.29,
