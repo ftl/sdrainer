@@ -442,6 +442,59 @@ func TestCallsignStageTakesNoRepetitionWithoutAKeyword(t *testing.T) {
 	}
 }
 
+func TestCallsignStageTakesARepeatedCallsignBehindUnreadableWords(t *testing.T) {
+	// The texts of OL2HFK and UX2EFI in the vail benchmark: wrong words between the keyword and the
+	// callsign, and the repetition is correct. Such a call gives one hit, so each text holds two.
+	tt := []struct {
+		name string
+		text string
+	}{
+		{name: "a broken cq", text: "cq cq cme de a1bc a1bc cq cq cme de a1bc a1bc "},
+		{name: "two broken words", text: "cq de a1üeeu i a1bc a1bc cq de a1üeeu i a1bc a1bc "},
+		{name: "an unreadable character", text: "cq �e a1bc a1bc cq �e a1bc a1bc "},
+	}
+
+	for _, tc := range tt {
+		t.Run(tc.name, func(t *testing.T) {
+			detected := runCallsignStage(tc.text)
+
+			require.NotEmptyf(t, detected, "%q must give the callsign of the running station", tc.text)
+			assert.Equal(t, "A1BC", detected[len(detected)-1].String())
+		})
+	}
+}
+
+func TestCallsignStageTakesNoRepetitionBehindAnotherCallsign(t *testing.T) {
+	// the answer of DL0XY follows the call of A1BC without the end of an over between them
+	assert.Empty(t, runCallsignStage("cq de a1bc k dl0xy dl0xy "))
+}
+
+func TestCallsignStageTakesACQWithOneWrongElement(t *testing.T) {
+	// The decoder lost or changed one dit or da of "cq": G3PRA, OM1JN and OL2HFK in the vail
+	// benchmark.
+	tt := []struct {
+		name string
+		text string
+	}{
+		{name: "the first da of c as a dit", text: "fq de a1bc fq de a1bc "},
+		{name: "the first da of q as a dit", text: "cä de a1bc cä de a1bc "},
+		{name: "the last da of q lost", text: "cme de a1bc cme de a1bc "},
+	}
+
+	for _, tc := range tt {
+		t.Run(tc.name, func(t *testing.T) {
+			detected := runCallsignStage(tc.text)
+
+			require.NotEmptyf(t, detected, "%q must give the callsign of the running station", tc.text)
+			assert.Equal(t, "A1BC", detected[len(detected)-1].String())
+		})
+	}
+}
+
+func TestCallsignStageTakesNoCQWithTwoWrongElements(t *testing.T) {
+	assert.Empty(t, runCallsignStage("cm de a1bc cm de a1bc "))
+}
+
 // TestCallsignStageTakesNoRepetitionOfTwoDifferentCallsigns covers the call of a station that gives
 // the callsign of another station behind its own one. Only the same callsign, more than one time,
 // makes the second hit.

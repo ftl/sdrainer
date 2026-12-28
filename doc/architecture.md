@@ -1154,6 +1154,49 @@ the second callsign, without a second call.
 A station that answers repeats its callsign too, as in `dl0xy dl0xy dl0xy`. That
 text has no keyword before it, so it counts nothing.
 
+**An unreadable word can stand between the keyword and the repetition.** The
+decoder breaks a word in noise or in a fade, and the search for the callsign
+then stopped at that word: OL2HFK of the vail benchmark sent its call 10 times,
+the decoder copied the callsign 7 times without an error, and the station got no
+spot, because each call held a broken word:
+
+```
+cq cq cme de ol2hfk ol2hfk pse k
+```
+
+The stage now steps over each word that is no callsign and no keyword. The
+repetition is the evidence, so this rule applies only to it: such a call gives
+1 hit, not 2. A callsign stops the search, because in `cq de a1bc k dl0xy dl0xy`
+the repetition is the answer of another station
+(`repeatedCallsignAfter` in `pipeline/callsign_stage.go`).
+
+**A word with one wrong element of `cq` is `cq`.** `cq` has 9 elements
+(`-.-.--.-`), and the decoder loses or changes one of them: `fq`, `cä` and
+`cme` in the vail benchmark. The stage compares the elements of a word with the
+elements of `cq`, and an edit distance of 1 makes the word a `cq` (`isNearCQ`).
+A distance of 2 is no `cq`: `cm` has two elements less. Only `cq` has this
+tolerance. `test` is also a trailing keyword, and a callsign before it needs
+only 1 hit, so a wrong `test` would make a spot at once.
+
+A measurement with the vail benchmark (section 8.5) and the real recordings of
+`pipeline/testdata`, as for the single hit above:
+
+| The rule | Benchmark: running stations at 0 dB or more with a spot | Benchmark: median time to the spot | Benchmark: busted spots | Real: correct spots | Real: not confirmed spots |
+|---|---|---|---|---|---|
+| before | 45 of 67 | 4.7 s | 0 | 18 | 5 |
+| unreadable words before the repetition | 46 of 67 (OL2HFK) | 4.7 s | 0 | 18 | 5 |
+| **and one wrong element of `cq`** | **47 of 67** (OM1JN) | 4.9 s | 0 | 18 | 5 |
+
+The real recordings give the same spots with each rule. The 5 spots that are
+not confirmed are the ones of the table above, plus `II7MGLE` of
+`test_hpsdr_1_48k.iq`, which has no transcription.
+
+> **The two rules help less than the analysis promised.** UX2EFI, G3PRA and
+> VK3WIC also have a broken call with a correct repetition, but each of them
+> has only one such call in the recording. One call gives 1 hit, and a
+> callsign needs 2. VK3WIC also lost the gap inside `cq test`, so `cqtest` is
+> no keyword.
+
 **Two callsigns with the same count give no answer.** The stage waits for the
 next hit instead of an answer that it must correct at once.
 

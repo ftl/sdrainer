@@ -3,6 +3,7 @@ package pipeline
 import (
 	"strings"
 
+	morse "github.com/ftl/digimodes/cw"
 	"github.com/ftl/hamradio/callsign"
 
 	"github.com/ftl/sdrainer/core"
@@ -411,8 +412,8 @@ func (d *callsignDetector) ordinaryWordBefore(index int) bool {
 // operator repeats the own callsign in a call, and one time is no repetition.
 const minCallsignRepetitions = 2
 
-// repeatedCallsignAfter gives the callsign that stands more than one time behind the keyword at the
-// given index, and nothing else stands there.
+// repeatedCallsignAfter gives the callsign that stands more than one time at the end of the words
+// behind the keyword at the given index. Only filler words and unreadable words stand between them.
 //
 // **This is the call without a word behind the callsign.** "cq a1bc a1bc" and "test a1bc a1bc" are
 // complete calls, and the pattern of a keyword on each side of the callsign never closes for them:
@@ -423,22 +424,34 @@ const minCallsignRepetitions = 2
 // A station that answers repeats its callsign too, as in "dl0xy dl0xy dl0xy". That text has no
 // leading keyword, so this method never sees it.
 func (d *callsignDetector) repeatedCallsignAfter(index int) (callsign.Callsign, bool) {
-	from := index + 1
-	for from < len(d.recent) && d.isFiller(d.recent[from]) {
-		from++
+	word := d.recent[len(d.recent)-1]
+	from := len(d.recent) - 1
+	for from > index+1 && d.recent[from-1] == word {
+		from--
 	}
 	if len(d.recent)-from < minCallsignRepetitions {
 		return callsign.NoCallsign, false
 	}
 
-	word := d.recent[from]
-	for _, other := range d.recent[from+1:] {
-		if other != word {
+	// A word that the decoder broke can stand between the keyword and the repetition, as in
+	// "cq cq cme de ol2hfk ol2hfk". The repetition is the evidence, so such a word does not stop the
+	// search. A callsign does: in "cq de a1bc k dl0xy dl0xy" the repetition is the answer of
+	// another station.
+	for _, other := range d.recent[index+1 : from] {
+		if !d.isFiller(other) && !d.isUnreadable(other) {
 			return callsign.NoCallsign, false
 		}
 	}
 
 	return parseCallsign(word)
+}
+
+func (d *callsignDetector) isUnreadable(word string) bool {
+	if leadingKeywords[word] || d.isTrailing(word) {
+		return false
+	}
+	_, ok := parseCallsign(word)
+	return !ok
 }
 
 // countJoin counts a hit for a callsign that comes from a join. A join that begins at the same word
@@ -469,11 +482,42 @@ func (d *callsignDetector) putWord(word string) {
 		d.recent[len(d.recent)-1] = "de"
 		return
 	}
+	if isNearCQ(word) {
+		word = "cq"
+	}
 	d.words++
 	d.recent = append(d.recent, word)
 	if len(d.recent) > maxJoinedWords+2 {
 		d.recent = d.recent[1:]
 	}
+}
+
+var cqElements, _ = elementsOf("cq")
+
+func isNearCQ(word string) bool {
+	// "cq" has 9 elements, and the decoder loses or changes one of them in noise or in a fade:
+	// "fq", "cä" and "cme" in the vail benchmark. One element is the limit, so a word of the text
+	// is still far from it: "cm" has two elements less.
+	elements, ok := elementsOf(word)
+	return ok && levenshtein(elements, cqElements) <= 1
+}
+
+func elementsOf(word string) (string, bool) {
+	var result strings.Builder
+	for _, character := range word {
+		symbols, ok := morse.Code[character]
+		if !ok {
+			return "", false
+		}
+		for _, symbol := range symbols {
+			if symbol == morse.Da {
+				result.WriteByte('-')
+			} else {
+				result.WriteByte('.')
+			}
+		}
+	}
+	return result.String(), true
 }
 
 // callsignAfter gives the callsign that begins after the word at the given index and ends with the
