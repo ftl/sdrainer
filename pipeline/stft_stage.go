@@ -105,7 +105,11 @@ func (s *STFTStage[S, F]) Process(out chan<- *SpectralFrame[S, F], samples []S) 
 		frame.Sequence = s.sequence
 		frame.Offset = s.offset
 		frame.SampleRate = s.sampleRate
-		s.fft.IQToSpectrum(frame.Spectrum, s.scratch, dsp.PSD[S])
+		if len(frame.Values) == len(frame.Spectrum) {
+			s.fft.IQToSpectrumAndValues(frame.Spectrum, frame.Values, s.scratch, dsp.PSD[S])
+		} else {
+			s.fft.IQToSpectrum(frame.Spectrum, s.scratch, dsp.PSD[S])
+		}
 
 		out <- frame
 

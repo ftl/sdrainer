@@ -213,7 +213,7 @@ func decodeSignalText(t *testing.T, wpm int, text string, loops int, silentSampl
 		},
 	})
 
-	framePool := NewFramePool[float32, float64](decodeBlockSize)
+	framePool := NewValueFramePool[float32, float64](decodeBlockSize)
 	stft := NewSTFTStage[float32, float64](framePool, decodeSampleRate, decodeHop)
 	frames := make(chan *SpectralFrame[float32, float64], frameBufferSize)
 

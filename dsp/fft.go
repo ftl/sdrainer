@@ -52,6 +52,23 @@ func (f *FFT[T]) IQToSpectrum(spectrum []T, iqSamples []T, projection func(compl
 	}
 }
 
+func (f *FFT[T]) IQToSpectrumAndValues(spectrum []T, values []complex64, iqSamples []T, projection func(complex128, int) T) {
+	// values gets the complex result of each bin, in the order of spectrum
+	f.setSamplesFromIQ(iqSamples)
+
+	fftResult := f.transform()
+	blockSize := len(fftResult)
+	if len(spectrum) != blockSize || len(values) != blockSize {
+		panic(fmt.Sprintf("the spectrum and the values must have the same length as the FFT's result: %d", blockSize))
+	}
+
+	for i, value := range fftResult {
+		k := binToSpectrumIndex(i, blockSize)
+		spectrum[k] = projection(value, blockSize)
+		values[k] = complex64(value)
+	}
+}
+
 func binToSpectrumIndex(bin int, blockSize int) int {
 	centerBin := blockSize / 2
 	return (bin + centerBin) % blockSize

@@ -75,3 +75,29 @@ func collectFrames(out <-chan *SpectralFrame[float32, float64]) []*SpectralFrame
 	}
 	return result
 }
+
+func TestSTFTStageGivesTheComplexValuesWithAPoolOfValues(t *testing.T) {
+	const (
+		sampleRate = 48000
+		size       = 1024
+		frequency  = 3000.0
+		amplitude  = 0.5
+	)
+
+	pool := NewValueFramePool[float32, float64](size)
+	stage := NewSTFTStage[float32, float64](pool, sampleRate, size)
+
+	out := make(chan *SpectralFrame[float32, float64], 4)
+	stage.Process(out, tone(size, sampleRate, frequency, amplitude))
+	close(out)
+
+	frames := collectFrames(out)
+	require.Len(t, frames, 1)
+	require.Len(t, frames[0].Values, size)
+
+	signalBin := size/2 + int(frequency/(float64(sampleRate)/float64(size)))
+	value := frames[0].Values[signalBin]
+	power := float64(real(value)*real(value) + imag(value)*imag(value))
+	assert.InDelta(t, frames[0].Spectrum[signalBin], power, 1e-5, "the power of the value is the spectrum")
+	assert.Empty(t, NewFramePool[float32, float64](size).NewFrame().Values, "a pool without values gives none")
+}

@@ -11,6 +11,7 @@ type SpectralFrame[S, F dsp.Number] struct {
 	Offset     int64
 	SampleRate int
 	Spectrum   dsp.Block[S]
+	Values     []complex64 // the complex value of each bin of Spectrum, only from a NewValueFramePool
 
 	NoiseFloor dsp.Block[S]
 	Peaks      []dsp.Peak[S, F]
@@ -28,7 +29,8 @@ func (f *SpectralFrame[S, F]) reset() {
 type FramePool[S, F dsp.Number] struct {
 	availableFrames sync.Pool
 
-	blockSize int
+	blockSize  int
+	withValues bool
 }
 
 func NewFramePool[S, F dsp.Number](blockSize int) *FramePool[S, F] {
@@ -40,15 +42,25 @@ func NewFramePool[S, F dsp.Number](blockSize int) *FramePool[S, F] {
 	return result
 }
 
+func NewValueFramePool[S, F dsp.Number](blockSize int) *FramePool[S, F] {
+	result := NewFramePool[S, F](blockSize)
+	result.withValues = true
+	return result
+}
+
 func (p *FramePool[S, F]) BlockSize() int {
 	return p.blockSize
 }
 
 func (p *FramePool[S, F]) newFrame() any {
-	return &SpectralFrame[S, F]{
+	result := &SpectralFrame[S, F]{
 		Spectrum:   make(dsp.Block[S], p.blockSize),
 		NoiseFloor: make(dsp.Block[S], p.blockSize),
 	}
+	if p.withValues {
+		result.Values = make([]complex64, p.blockSize)
+	}
+	return result
 }
 
 func (p *FramePool[S, F]) NewFrame() *SpectralFrame[S, F] {

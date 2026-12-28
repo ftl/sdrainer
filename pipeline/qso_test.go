@@ -373,9 +373,9 @@ func TestQSOOnTheSameFrequencyGivesOneChannelWithBothCallsigns(t *testing.T) {
 // TestQSOFrequencyDeltaDecidesTheCountOfTheChannels sweeps the distance of the two stations, and it
 // gives the distance at which the pipeline separates them.
 //
-// The limit is matchWidthHz of the tracker, thus 100 Hz: a peak inside that distance from a channel
-// belongs to that channel. The decode tier takes the energy of 3 bins, which are 141 Hz, so two
-// channels that stand closer than that would decode almost the same signal anyway.
+// The limit is matchWidthHz of the tracker, thus 80 Hz: a peak inside that distance from a channel
+// belongs to that channel. The filter of a channel removes a station 100 Hz beside it, so that
+// station must get its own channel.
 //
 // peakMergeWidthHz of the detection stage is 40 Hz, but it has no effect here: the two stations
 // never transmit at the same time, so no frame holds two groups of bins that the stage could merge.
@@ -386,7 +386,7 @@ func TestQSOFrequencyDeltaDecidesTheCountOfTheChannels(t *testing.T) {
 	}{
 		{delta: 0, separate: false},
 		{delta: 25, separate: false},
-		{delta: 100, separate: false},
+		{delta: 100, separate: true},
 		{delta: 200, separate: true},
 	}
 

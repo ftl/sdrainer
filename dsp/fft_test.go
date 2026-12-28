@@ -417,3 +417,24 @@ func TestFrequencyMapping(t *testing.T) {
 		})
 	}
 }
+
+func TestIQToSpectrumAndValuesGivesTheComplexValueOfEachBin(t *testing.T) {
+	const blockSize = 16
+	iq := make([]float64, 2*blockSize)
+	for i := range blockSize {
+		// a complex tone in the bin 3 above the center, with a phase of 90°
+		phase := 2*math.Pi*3*float64(i)/blockSize + math.Pi/2
+		iq[2*i] = math.Cos(phase)
+		iq[2*i+1] = math.Sin(phase)
+	}
+	spectrum := make([]float64, blockSize)
+	values := make([]complex64, blockSize)
+
+	NewFFT[float64]().IQToSpectrumAndValues(spectrum, values, iq, PSD[float64])
+
+	peak := blockSize/2 + 3
+	assert.InDelta(t, 0, real(values[peak]), 1e-4)
+	assert.InDelta(t, blockSize, imag(values[peak]), 1e-4, "the value keeps the phase of the tone")
+	assert.InDelta(t, blockSize*blockSize, spectrum[peak], 1e-3, "the spectrum is the same as without the values")
+	assert.InDelta(t, 0, real(values[peak-1]), 1e-4)
+}

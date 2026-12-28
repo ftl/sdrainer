@@ -101,7 +101,14 @@ const (
 	// The value is therefore a physical width, and not a count of bins. It is smaller than the 141
 	// Hz of the envelope, so that two stations that a human still separates by ear keep their own
 	// channel.
-	matchWidthHz = 100.0
+	//
+	// Since the filter of a channel (channelFilter) the decode tier hears much less than 141 Hz: its
+	// first null is at 47 Hz for 4 frames, and the second one near 100 Hz. With 100 Hz, a station
+	// 100 Hz beside a channel gave its peaks to that channel and the filter removed its signal, so
+	// the station got no text at all. 80 Hz gives it its own channel. 45 Hz split the stations of
+	// the recordings again: TestRealBandGivesOneChannelForOneSignal failed, and 5 transcriptions
+	// rose above their limits. See section 6.3 of doc/architecture.md.
+	matchWidthHz = 80.0
 
 	// candidateMatchWidthBins is the same width for a candidate, thus for a signal that is not a
 	// channel yet. It stays at the jitter of a measured peak, which is one or two bins.
@@ -428,7 +435,7 @@ func New[S, F dsp.Number](config Config[F], scopeService core.ScopeService) *Pip
 		),
 		mapping: mapping,
 
-		decodeFramePool: NewFramePool[S, F](derived.DecodeBlockSize),
+		decodeFramePool: NewValueFramePool[S, F](derived.DecodeBlockSize),
 
 		centerPending: config.CenterFrequency,
 		centerChanged: make(chan struct{}, 1),

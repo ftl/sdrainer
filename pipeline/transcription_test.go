@@ -72,7 +72,7 @@ const (
 //	transcription   measured     limit  what is left of the error
 //	_-2040.txt      0.185–0.222  0.26   the first characters of the transmission
 //	_-3244.txt      0.619        0.71   accepted, the signal cannot be decoded correctly
-//	_-3954.txt      0.244–0.268  0.31   the copy of a weak signal
+//	_-3954.txt      0.341        0.39   the copy of a weak signal, see "The filter of a channel"
 //	_0.txt          0.356–0.378  0.43   3 of its 5 overs, see below
 //	_196.txt        0.571–0.643  0.74   a weak signal at 10.7 dB
 //
@@ -174,7 +174,7 @@ const (
 //	_521.txt         0.159–0.175  0.20   30 wpm, 37.1 dB
 //	_1198.txt        0.196–0.235  0.27   33 wpm, 32.7 dB
 //	_2028.txt        0.164–0.164  0.19   29 wpm, 29.7 dB
-//	_4158.txt        0.185–0.204  0.23   31 wpm, 21.6 dB
+//	_4158.txt        0.241        0.28   31 wpm, 21.6 dB, see "The filter of a channel"
 //	_4928.txt        0.085–0.085  0.10   32 wpm, 23.7 dB
 //	_5637.txt        0.305–0.305  0.35   31 wpm, 22.0 dB
 //	_6823.txt        0.390–0.390  0.45   32 wpm, 14.3 dB
@@ -238,6 +238,12 @@ const (
 // limit approximately 15 % above it: _-3667.txt of test_14018_12k.iq, a weak station whose copy was
 // mostly noise before too, and _-7222.txt of test_yo-hf-dx_1_48k.iq, which lost the second "cq" of
 // its first over in noise.
+//
+// **The filter of a channel.** Since 2026-12-28 the decode tier hears the bin of a channel through a
+// filter that adds the complex values of the last frames, and the match width of the tracker is 80
+// Hz, see section 6.4 of doc/architecture.md. Over the 93 values the mean went from 0.285 to 0.279,
+// 35 values became better and 28 became worse. Three of them rose just above their limit, and their
+// rows give the new value with a limit approximately 15 % above it.
 // A measurement over 15 runs on 2026-08-30 gave these values for the fifth recording,
 // test_yo-hf-dx_3_48k.iq. It is the second recording of the YO HF DX contest, 89 s of the 20 m band
 // at 48000, and it is the recording that showed the noise outside the passband of the receiver: see
@@ -256,7 +262,7 @@ const (
 //	_926.txt         0.542–0.542  0.62
 //	_2397.txt        0.500–0.556  0.64
 //	_2954.txt        0.600–0.600  0.69
-//	_3532.txt        0.357–0.429  0.49
+//	_3532.txt        0.500        0.58   see "The filter of a channel"
 //	_4507.txt        0.447–0.479  0.55
 //	_4943.txt        0.833–0.833  0.96
 //	_5487.txt        0.552–0.581  0.67
@@ -289,7 +295,7 @@ var maxTranscriptionErrorRate = map[string]float64{
 	"test_yo-hf-dx_3_48k.iq_926.txt":    0.62,
 	"test_yo-hf-dx_3_48k.iq_2397.txt":   0.64,
 	"test_yo-hf-dx_3_48k.iq_2954.txt":   0.69,
-	"test_yo-hf-dx_3_48k.iq_3532.txt":   0.49,
+	"test_yo-hf-dx_3_48k.iq_3532.txt":   0.58,
 	"test_yo-hf-dx_3_48k.iq_4507.txt":   0.55,
 	"test_yo-hf-dx_3_48k.iq_4943.txt":   0.96,
 	"test_yo-hf-dx_3_48k.iq_5487.txt":   0.67,
@@ -332,7 +338,7 @@ var maxTranscriptionErrorRate = map[string]float64{
 	"test_yo-hf-dx_1_48k.iq_521.txt":    0.20,
 	"test_yo-hf-dx_1_48k.iq_1198.txt":   0.27,
 	"test_yo-hf-dx_1_48k.iq_2028.txt":   0.19,
-	"test_yo-hf-dx_1_48k.iq_4158.txt":   0.23,
+	"test_yo-hf-dx_1_48k.iq_4158.txt":   0.28,
 	"test_yo-hf-dx_1_48k.iq_4928.txt":   0.10,
 	"test_yo-hf-dx_1_48k.iq_5637.txt":   0.35,
 	"test_yo-hf-dx_1_48k.iq_6823.txt":   0.45,
@@ -361,7 +367,7 @@ var maxTranscriptionErrorRate = map[string]float64{
 	"test_14018_12k.iq_-4962.txt":       0.82,
 	"test_14020_12k.iq_-2040.txt":       0.26,
 	"test_14020_12k.iq_-3244.txt":       0.71,
-	"test_14020_12k.iq_-3954.txt":       0.34,
+	"test_14020_12k.iq_-3954.txt":       0.39,
 	"test_14020_12k.iq_0.txt":           0.43,
 	"test_14020_12k.iq_196.txt":         0.74,
 	"test_14024_12k.iq_-1056.txt":       0.29,

@@ -404,6 +404,11 @@ WPM, and its ticks alone would permit 100 WPM.
 >
 > **The two tiers stay.** They cost one FFT for the whole band, the cost does not
 > grow with the count of the channels, and they copy better.
+>
+> The filter of a channel of section 6.4 (2026-12-28) is a different thing: it
+> takes the complex values of the bins that the STFT of the decode tier makes
+> anyway, and it adds at most 8 of them for each frame. It costs approximately
+> 3 % of the pipeline, and not 10 to 100 times more.
 
 ### 3.2 One worker for the two tiers
 
@@ -799,7 +804,16 @@ were false channels beside it, and not parts of it.
 #### The width of a match
 
 A peak belongs to a channel when it stands inside a distance of that channel.
-That distance is **100 Hz for a channel** and **2 bins for a candidate**.
+That distance is **80 Hz for a channel** and **2 bins for a candidate**.
+
+> **It was 100 Hz until 2026-12-28.** The filter of a channel (section 6.4)
+> hears much less than the 3 bins of before: its second null is near 100 Hz. A
+> station 100 Hz beside a channel gave its peaks to that channel, and the filter
+> removed its signal, so the station gave no text at all. 80 Hz gives it its own
+> channel. 45 Hz and 60 Hz looked better on the vail benchmark (46 of 67), but
+> 45 Hz split the stations of the real recordings again:
+> `TestRealBandGivesOneChannelForOneSignal` failed, and 5 transcriptions rose
+> above their limits, one of them to 0.29 against a limit of 0.13.
 
 The 100 Hz come from the decode tier: it takes the energy of 3 bins around the
 frequency of a channel, and those 3 bins are 141 Hz at each sample rate. Two
@@ -845,10 +859,59 @@ The decode stage holds one demodulator and one decoder for each channel. It
 takes the frames of the decode tier, and it gives each decoder the energy of its
 own signal.
 
-**The envelope of a channel is the sum of 3 bins** around its frequency. The
-main lobe of a Hann window is 1.5 bins wide, so 3 bins hold the whole energy of
-one tone. One bin alone is not sufficient: a signal that drifts moves over a bin
-border, and one bin then shows a gap in the keying that does not exist.
+**The envelope of a channel comes from a filter on its frequency.** Until
+2026-12-28 it was the sum of 3 bins (141 Hz), and a station 25 to 75 Hz beside
+a channel filled its gaps: on the vail benchmark (section 8.5), 36 % of the
+marks of a station with a neighbour 25 to 49 Hz away merged, and 20 % at 50 to
+74 Hz.
+
+The decode tier keeps the complex value of each bin (`NewValueFramePool`).
+`channelFilter` takes the value of the bin of the channel in each frame, turns
+it back by the phase of the frequency of the channel, and adds the last n
+values. The signal of the channel then stands still and adds up, and a signal Δ
+Hz beside it turns by 2π·Δ·hop/fs for each frame and cancels:
+
+| n frames of 5.33 ms | First null | A neighbour at 25 Hz | at 50 Hz |
+|---|---|---|---|
+| 4 | 47 Hz | −4 dB | −23 dB |
+| 8 | 23 Hz | −24 dB | −24 dB |
+
+These values come on top of the window of the STFT.
+
+- **n follows the speed.** The sum smears each edge over n frames, so n is
+  0.33 of the dit of the decoder (`filterDits`), at most 8: 4 frames at 20 WPM,
+  2 at 35 WPM.
+- **The phase goes on from frame to frame.** The first version took the phase
+  from the absolute offset in the stream. The tracker moves the frequency of a
+  channel in small steps, and 1 Hz after 100 s at 96 kHz moves that phase by
+  approximately 104 turns: the values inside the filter cancelled, and 12 % of
+  the marks broke into pieces, also on the clean band.
+- **The cost.** The filter costs approximately 3 % of the pipeline (32.6
+  against 31.9 ms for each second of audio at 96 kHz, 0.366 against 0.356 ms
+  for each channel). The past frames hold the complex values too, so their
+  memory is 3 times larger.
+
+The measurement, with the match width of section 6.3 at 80 Hz:
+
+| | 3 bins, 100 Hz | the filter, 80 Hz |
+|---|---|---|
+| running stations at 0 dB or more with a spot | 42 of 67 | **45 of 67** |
+| stations with a spot, all | 44 | **50** |
+| busted spots | 0 | 0 |
+| merged marks, neighbour 25–49 Hz / 50–74 Hz | 36 % / 20 % | **21 % / 14 %** |
+| split marks, all | 1.3 % | 3.3 % |
+| fading band, running stations at 0 dB or more | 3 of 11 | 2 of 11 |
+| transcriptions: mean error rate | 0.285 | **0.279** (35 better, 28 worse) |
+
+Three transcriptions rose just above their limits, and they got new limits.
+
+- **More marks break into pieces.** One bin holds more noise than 3, and a
+  neighbour that the filter only weakens beats against the signal.
+- **A fixed n is worse.** 3 frames for each speed gave 44 of 67 and a mean of
+  0.288, 4 frames 44 of 67 and 0.300. 0.25 of a dit gave 41 of 67, 0.4 gave 45
+  of 67 and 0.287, 0.5 gave 43 of 67.
+- **One bin without the filter is no answer.** It gave fewer merged marks too,
+  but more broken and extra marks, and 41 of 67.
 
 **Only an `ACTIVE` channel decodes.** A channel that is idle has no signal, and
 its 3 bins hold only noise. The demodulator would take that noise as its two
@@ -894,10 +957,14 @@ new report for it.
 
 | The sample rate | The bins of a decode frame | The memory of the past frames |
 |---|---|---|
-| 12000 | 256 | 0.3 MB |
-| 48000 | 1024 | 1.2 MB |
-| 96000 | 2048 | 2.5 MB |
-| 192000 | 4096 | 4.9 MB |
+| 12000 | 256 | 0.9 MB |
+| 48000 | 1024 | 3.6 MB |
+| 96000 | 2048 | 7.5 MB |
+| 192000 | 4096 | 14.7 MB |
+
+These values hold since the filter of a channel: each past frame holds the
+complex value of each bin beside its power, so the memory is 3 times the value
+of the first measurement.
 
 The memory is for each pipeline, thus for each receiver, and not for each
 channel.
@@ -1165,7 +1232,8 @@ less than 30 Hz apart. The pairs are −11573/−11578, −7447/−7463, −1958
 #### The two causes
 
 **The width of a candidate is much narrower than the width of a channel.**
-`candidateMatchWidthBins` is 2 bins, thus 23.4 Hz, and `matchWidthHz` is 100 Hz.
+`candidateMatchWidthBins` is 2 bins, thus 23.4 Hz, and `matchWidthHz` was 100 Hz
+at that time (80 Hz now, section 6.3).
 `peakMergeWidthHz` is 40 Hz, so two peak groups of one frame always stand at
 least 40 Hz apart. A station whose spectrum gives a second group in one frame —
 a strong one, a fast one, one that chirps — therefore gives a peak that lies
@@ -1194,9 +1262,10 @@ stand a few Hz apart. Five of the six pairs end closer than `matchWidthHz`, thus
 inside the distance at which the configuration itself says that two channels
 decode the same signal.
 
-The text is the same because the decode tier takes the energy of `envelopeBins`,
+The text is the same because the decode tier took the energy of `envelopeBins`,
 thus 3 bins of the decode tier, around the frequency of a channel. Those 3 bins
 are 141 Hz, so two channels that stand closer than that see the same keying.
+The filter of a channel (section 6.4) came later.
 
 #### What does not work
 
@@ -1585,8 +1654,8 @@ noise.
 
 - **A higher floor loses weak stations.** At 20, a station at 0 dB of the
   benchmark is near the floor: the benchmark scale counts the noise in 2500 Hz,
-  and the envelope of 3 bins holds only 141 Hz of it, thus approximately 12.5
-  dB more. Slow fading (qsb) loses 27 % of its marks at 20, and 14 % at 15.
+  and the envelope of 3 bins held only 141 Hz of it, thus approximately 12.5
+  dB more (before the filter of section 6.4). Slow fading (qsb) loses 27 % of its marks at 20, and 14 % at 15.
 - **A held decay of 24 or 36 dits** protects the gaps at 5 WPM better, but it
   holds the level over a fade at a normal speed as well: 41 and 40 of 67.
 - **A noise mean that falls fast** (100 ms) and rises slowly would correct a bad
@@ -2051,7 +2120,8 @@ The "alone" and "plain" rows come from a one-off variant of the tool, not from
   rate stays at 25 % for stations at 10 dB or more. Most neighbours are 20 to
   130 Hz away, thus inside the envelope of 3 bins (141 Hz) or next to it. The
   neighbour fills the gaps. This is a problem of the frequency selectivity, not
-  of the levels.
+  of the levels. The filter of a channel (section 6.4) takes the merged marks
+  at 25–49 Hz from 36 % to 21 %.
 - **Rayleigh fading loses marks.** 8 % are missed, and 10 % at 10 dB or more,
   with almost no merged or spurious marks. That agrees with a level of the marks
   that falls too slowly (`markDecayTime` 750 ms): a mark in a fade stays under
@@ -2359,11 +2429,13 @@ measure what the pipeline makes of that.
 |---|---|
 | 0 Hz | no |
 | 25 Hz | no |
-| 100 Hz | no |
+| 100 Hz | yes |
 | 200 Hz | yes |
 
-The limit is the width of a match of the tracker, so 100 Hz. Below it one
-channel holds the text of both stations, one over after the other.
+The limit is the width of a match of the tracker, so 80 Hz. Below it one
+channel holds the text of both stations, one over after the other. The limit is
+not sharp: at 75 Hz the test gives two channels too, and the cause of that is
+not investigated.
 
 **The speed of a channel follows its own station.** With 20 WPM against 35 WPM
 the two channels report 20 and 35.

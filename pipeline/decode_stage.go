@@ -9,10 +9,10 @@ import (
 	"github.com/ftl/sdrainer/dsp"
 )
 
-// envelopeBins is the number of bins around the frequency of a channel that make its envelope. The
-// main lobe of a Hann window is 1.5 bins wide, so 3 bins hold the complete energy of one tone. One
-// bin alone is not sufficient: a signal that drifts moves over a bin border, and one bin alone then
-// shows a gap in the keying that does not exist.
+// envelopeBins is the number of bins around the frequency of a channel that make its envelope when
+// a frame has no complex values, as a test makes it; a frame of the pipeline goes through the filter
+// of the channel, see channelFilter. The main lobe of a Hann window is 1.5 bins wide, so 3 bins hold
+// the complete energy of one tone.
 const envelopeBins = 3
 
 // characterReporter has an unexported method, so only this package can implement it. The pipeline
@@ -54,6 +54,7 @@ type DecodeStage[S, F dsp.Number] struct {
 type pastFrame[S dsp.Number] struct {
 	offset   int64
 	spectrum dsp.Block[S]
+	values   []complex64
 }
 
 // channelSource gives the current data of a channel. The tracker implements it. The method is
@@ -81,6 +82,8 @@ type channelDecoder[S, F dsp.Number] struct {
 	ticks     int64
 	marking   bool
 	markStart int64
+
+	filter channelFilter
 }
 
 func (d *channelDecoder[S, F]) tick(envelope S) {
@@ -126,6 +129,7 @@ func NewDecodeStage[S, F dsp.Number](mapping *dsp.FrequencyMapping[F], blockSize
 	}
 	for i := range result.past {
 		result.past[i].spectrum = make(dsp.Block[S], blockSize)
+		result.past[i].values = make([]complex64, blockSize)
 	}
 	result.updateLimits()
 
@@ -256,7 +260,7 @@ func (d *DecodeStage[S, F]) Process(frame *SpectralFrame[S, F]) {
 			continue
 		}
 
-		decoder.tick(envelopeOf(frame.Spectrum, decoder.bin))
+		decoder.tick(d.envelope(frame.Spectrum, frame.Values, frame.Offset, decoder))
 	}
 	d.remember(frame)
 }
@@ -282,7 +286,7 @@ func (d *DecodeStage[S, F]) start(decoder *channelDecoder[S, F], offset int64) {
 		}
 		var envelope S
 		if d.inSpectrum(decoder.channel.Frequency) {
-			envelope = envelopeOf(past.spectrum, decoder.bin)
+			envelope = d.envelope(past.spectrum, past.values, past.offset, decoder)
 		}
 		decoder.tick(envelope)
 	}
@@ -295,8 +299,20 @@ func (d *DecodeStage[S, F]) remember(frame *SpectralFrame[S, F]) {
 	past := &d.past[d.pastNext]
 	past.offset = frame.Offset
 	copy(past.spectrum, frame.Spectrum)
+	past.values = past.values[:copy(past.values[:cap(past.values)], frame.Values)]
 	d.pastNext = (d.pastNext + 1) % len(d.past)
 	d.pastCount = min(d.pastCount+1, len(d.past))
+}
+
+func (d *DecodeStage[S, F]) envelope(spectrum dsp.Block[S], values []complex64, offset int64, decoder *channelDecoder[S, F]) S {
+	if len(values) != len(spectrum) {
+		// a frame without the complex values, as a test makes it
+		return envelopeOf(spectrum, decoder.bin)
+	}
+	baseband := float64(decoder.channel.Frequency - d.mapping.BinToFrequency(d.blockSize/2, dsp.BinCenter))
+	decoder.filter.put(values[decoder.bin], baseband, offset, d.sampleRate)
+	markUnit, gapUnit, _ := decoder.demodulator.Units()
+	return S(decoder.filter.power(filterFrames(markUnit, gapUnit)))
 }
 
 // envelopeOf sums the bins around the given center bin. The spectrum holds linear power, and a sum
