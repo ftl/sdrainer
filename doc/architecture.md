@@ -1050,6 +1050,34 @@ decoder: it makes wrong characters, above all at the beginning of a
 transmission, and a wrong word can be a valid callsign. Such a word is different
 in each repetition, and the correct callsign is always the same.
 
+**A callsign that a trailing keyword closes needs 1 hit.** The short call of a
+contest, `a1bc test` or `a1bc yo` with `--contest=yo`, gives only one hit, and
+its spot waited for the next call. The keyword stands right behind the callsign,
+so the callsign is the last word before it, and not a word at the beginning of a
+transmission.
+
+A measurement with the vail benchmark (section 8.5) and the real recordings of
+`pipeline/testdata`, with `--contest=yo` for the two recordings of the YO HF DX
+contest. A spot of a real recording is correct when its callsign stands in the
+transcription of a signal within 100 Hz:
+
+| The rule | Benchmark: running stations at 0 dB or more with a spot | Benchmark: median time to the spot | Benchmark: busted spots | Real: correct spots | Real: busted or doubtful spots |
+|---|---|---|---|---|---|
+| 2 hits for each callsign | 36 of 67 | 5.3 s | 0 | 11 | 1 |
+| **1 hit before a trailing keyword** | 36 of 67 | 4.2 s | 0 | 18 | 2 |
+| 1 hit of each keyword | 39 of 67 | 0.0 s | 13 | 21 | 4 |
+
+`EK1PMR` for IK1PMR is busted in each row: the decoder lost a dit of the `I`.
+`PU2TI` is doubtful, because its transcription is not sure either: `cq pu2t`
+and `ru2tin`. The last row adds `OD7J` and `OD7JEST` for OL7J.
+
+> **A limit of the SNR does not make a single hit more robust.** The busted
+> spots of "1 hit of each keyword" had 11 to 26 dB, and the correct ones 10 to
+> 27 dB. The busted ones are wrong characters and wrong joins of the decoder,
+> such as `VK3HWVU3HW` and `OD7JEST`, and not weak signals. A limit of 20 dB
+> still left 3 busted spots in the benchmark, and with the rule of the trailing
+> keyword it removed no busted spot but 5 correct ones of the real recordings.
+
 **A callsign that stands more than one time behind the keyword gives the second
 hit.** `cq a1bc a1bc` and `test a1bc a1bc` are complete calls with no word behind
 the callsign, so the pattern of a keyword on each side never closes for them.
@@ -1783,6 +1811,7 @@ It also writes one line for each callsign that the pipeline spots:
 | `channel` | the ID of the channel |
 | `spot` | the callsign |
 | `quality` | the quality of the spot: `?`, `V` or `Q` (doc/spot_quality_concept.md) |
+| `snr` | the SNR of the channel at the spot, in dB |
 
 A spot line has no `text` field, so `iqscore.py` ignores it.
 

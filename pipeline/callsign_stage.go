@@ -18,6 +18,15 @@ import (
 // The value must be more than 1. The decoder makes wrong characters, above all at the beginning of
 // a transmission, and a wrong word can be a valid callsign. Such a word is different in each
 // repetition, and the correct callsign is always the same.
+//
+// **A callsign that a trailing keyword closes needs one hit.** The short call of a contest,
+// "a1bc test", gives only one hit, and the spot then waited for the next call. The keyword stands
+// right behind the callsign, so the callsign is the last word before it, and not a word at the
+// beginning of a transmission. A measurement with the vail benchmark and the real recordings of
+// testdata: the median time to a spot went from 5.3 s to 4.2 s, the real recordings gave 18
+// confirmed spots instead of 11, and no new busted spot. One hit of any keyword gave 13 busted
+// spots in the benchmark, and a limit of the SNR did not separate them: the busted spots had 11 to
+// 26 dB, the correct ones 10 to 27 dB. See doc/architecture.md, section 6.5.
 const minCallsignHits = 2
 
 // leadingKeywords stand before the callsign of the running station. Each of them says by itself
@@ -156,8 +165,9 @@ type callsignDetector struct {
 	// contest is the word of the contest, see CallsignStage.contest.
 	contest string
 
-	hits map[string]int
-	best callsign.Callsign
+	hits   map[string]int
+	closed map[string]bool // the callsigns that a trailing keyword closed, see minCallsignHits
+	best   callsign.Callsign
 
 	// reportedValid holds that the stage already reported the current best callsign as valid, so
 	// that one callsign gives one spot of each quality and not one spot for each hit.
@@ -176,7 +186,7 @@ func NewCallsignStage[F dsp.Number](reporter runningCallsignReporter[F], contest
 }
 
 func (s *CallsignStage[F]) ChannelCreated(channel core.Channel[F]) {
-	s.channels[channel.ID] = &callsignDetector{hits: make(map[string]int), contest: s.contest}
+	s.channels[channel.ID] = &callsignDetector{hits: make(map[string]int), closed: make(map[string]bool), contest: s.contest}
 }
 
 func (s *CallsignStage[F]) ChannelDestroyed(channel core.Channel[F]) {
@@ -317,6 +327,7 @@ func (d *callsignDetector) countWord(word string) bool {
 	if d.isTrailing(word) {
 		if found, ok := d.callsignBefore(len(d.recent) - 1); ok {
 			d.hits[found.String()]++
+			d.closed[found.String()] = true
 			d.countCall(word)
 			return true
 		}
@@ -586,7 +597,8 @@ func (d *callsignDetector) leader() (callsign.Callsign, bool) {
 			ambiguous = true
 		}
 	}
-	if bestHits < minCallsignHits || ambiguous {
+	enough := bestHits >= minCallsignHits || (bestHits == 1 && d.closed[best])
+	if !enough || ambiguous {
 		return callsign.NoCallsign, false
 	}
 

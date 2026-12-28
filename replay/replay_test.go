@@ -232,7 +232,7 @@ func TestJSONLinesWritesOneLineForEachOver(t *testing.T) {
 
 	assert.Equal(t,
 		`{"time":0,"end":2,"frequency":7020000,"channel":"1","wpm":20,"text":"cq"}`+"\n"+
-			`{"time":10,"frequency":7020000,"channel":"1","spot":"A1BC","quality":"V"}`+"\n"+
+			`{"time":10,"frequency":7020000,"channel":"1","spot":"A1BC","quality":"V","snr":0}`+"\n"+
 			`{"time":4,"end":10,"frequency":7020000,"channel":"1","wpm":20,"text":"de a1b*"}`+"\n",
 		out.String())
 }

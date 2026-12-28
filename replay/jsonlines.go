@@ -27,6 +27,7 @@ type jsonSpot struct {
 	Channel   string  `json:"channel"`
 	Spot      string  `json:"spot"` // no text field, so tools/iqscore.py ignores the line
 	Quality   string  `json:"quality"`
+	SNR       float64 `json:"snr"`
 }
 
 type jsonLines struct {
@@ -82,6 +83,7 @@ func (l *jsonLines) ChannelRunningCallsignDetected(channel core.Channel[float64]
 		Channel:   string(channel.ID),
 		Spot:      channel.Callsign.String(),
 		Quality:   string(channel.Quality),
+		SNR:       channel.SNR,
 	})
 }
 

@@ -789,8 +789,11 @@ func TestCallsignStageClosesACallWithTheWordOfAContest(t *testing.T) {
 // TestCallsignStageOpensNoCallWithTheWordOfAContest holds the other side: the word stands for the
 // contest and not for the invitation to answer, so it opens no call. A word of a contest at the
 // beginning of a text is as often the end of the call before it.
+//
+// The text must not hold "a1bc cwt": the word closes that call, and one closed call is sufficient,
+// see minCallsignHits.
 func TestCallsignStageOpensNoCallWithTheWordOfAContest(t *testing.T) {
-	assert.Empty(t, runCallsignStage("cwt a1bc cwt a1bc ", "cwt"))
+	assert.Empty(t, runCallsignStage("cwt a1bc k cwt a1bc k ", "cwt"))
 }
 
 // TestCallsignStageNeedsACallBesideTheWordOfAContest holds that a word of a contest inside the text
@@ -826,4 +829,41 @@ func TestCallsignStageReportsEachHitOfTheReportedCallsign(t *testing.T) {
 			assert.Equal(t, tc.heard, collector.heard)
 		})
 	}
+}
+
+// TestCallsignStageTakesOneHitBeforeATrailingKeyword covers the short call of a contest: "a1bc test"
+// gives one hit, and a call that a trailing keyword closes is sufficient by itself. Each other hit
+// needs a second one. See minCallsignHits.
+func TestCallsignStageTakesOneHitBeforeATrailingKeyword(t *testing.T) {
+	t.Run("callsign before test", func(t *testing.T) {
+		detected := runCallsignStage("a1bc test ")
+
+		require.Len(t, detected, 1)
+		assert.Equal(t, "A1BC", detected[0].String())
+	})
+
+	t.Run("cq and the callsign before test", func(t *testing.T) {
+		detected := runCallsignStage("cq a1bc test ")
+
+		require.NotEmpty(t, detected)
+		assert.Equal(t, "A1BC", detected[len(detected)-1].String())
+	})
+
+	t.Run("one hit of a leading keyword", func(t *testing.T) {
+		assert.Empty(t, runCallsignStage("cq a1bc k "))
+	})
+
+	t.Run("a second callsign with one hit", func(t *testing.T) {
+		detected := runCallsignStage("a1bc test b2cd test ")
+
+		assert.Equal(t, []string{"A1BC"}, callsignStrings(detected), "a tie must not replace the callsign")
+	})
+}
+
+func callsignStrings(calls []callsign.Callsign) []string {
+	result := make([]string, len(calls))
+	for i, call := range calls {
+		result[i] = call.String()
+	}
+	return result
 }
