@@ -221,7 +221,7 @@ func TestJSONLinesWritesOneLineForEachOver(t *testing.T) {
 	var out strings.Builder
 	lines := newJSONLines(&out, 1000)
 	channel := core.Channel[float64]{ID: "1", Frequency: 7020000, WPM: 20}
-	for i, r := range "cq \nde a1bc" {
+	for i, r := range "cq \nde a1b\uFFFD" {
 		lines.ChannelCharacterReceived(channel, r, int64(1000*i))
 	}
 	channel.Callsign = callsign.MustParse("A1BC")
@@ -233,6 +233,6 @@ func TestJSONLinesWritesOneLineForEachOver(t *testing.T) {
 	assert.Equal(t,
 		`{"time":0,"end":2,"frequency":7020000,"channel":"1","wpm":20,"text":"cq"}`+"\n"+
 			`{"time":10,"frequency":7020000,"channel":"1","spot":"A1BC","quality":"V"}`+"\n"+
-			`{"time":4,"end":10,"frequency":7020000,"channel":"1","wpm":20,"text":"de a1bc"}`+"\n",
+			`{"time":4,"end":10,"frequency":7020000,"channel":"1","wpm":20,"text":"de a1b*"}`+"\n",
 		out.String())
 }

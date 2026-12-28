@@ -61,6 +61,11 @@ func (l *jsonLines) ChannelCharacterReceived(channel core.Channel[float64], char
 	}
 	line.End = seconds
 	line.WPM = channel.WPM
+	if character == cw.UnknownCharacter {
+		// tools/iqscore.py makes a space of each character that is not ASCII, and the character
+		// error rate then does not count it
+		character = '*'
+	}
 	line.Text += string(character)
 }
 

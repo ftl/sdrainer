@@ -1692,7 +1692,7 @@ destroyed. A line holds:
 | `frequency` | the frequency of the channel at the first character, in Hz |
 | `channel` | the ID of the channel |
 | `wpm` | the speed at the last character |
-| `text` | the text of the over |
+| `text` | the text of the over, with `*` for a character that the decoder could not read |
 
 It also writes one line for each callsign that the pipeline spots:
 
