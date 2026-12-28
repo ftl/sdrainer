@@ -1,0 +1,81 @@
+package replay
+
+import (
+	"encoding/json"
+	"io"
+	"strings"
+	"sync"
+
+	"github.com/ftl/sdrainer/core"
+	"github.com/ftl/sdrainer/cw"
+)
+
+type jsonLine struct {
+	Time      float64 `json:"time"` // seconds from the start of the recording, as tools/iqscore.py of vail-decoder reads it
+	End       float64 `json:"end"`  // the start of the last character
+	Frequency float64 `json:"frequency"`
+	Channel   string  `json:"channel"`
+	WPM       int     `json:"wpm"`
+	Text      string  `json:"text"`
+}
+
+type jsonLines struct {
+	mutex      sync.Mutex
+	encoder    *json.Encoder
+	sampleRate float64
+	open       map[core.ChannelID]*jsonLine
+}
+
+func newJSONLines(out io.Writer, sampleRate int) *jsonLines {
+	return &jsonLines{
+		encoder:    json.NewEncoder(out),
+		sampleRate: float64(sampleRate),
+		open:       make(map[core.ChannelID]*jsonLine),
+	}
+}
+
+func (l *jsonLines) ChannelCharacterReceived(channel core.Channel[float64], character rune, offset int64) {
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
+	if character == cw.OverMarker {
+		l.flush(channel.ID)
+		return
+	}
+
+	seconds := float64(offset) / l.sampleRate
+	line, ok := l.open[channel.ID]
+	if !ok {
+		line = &jsonLine{Time: seconds, Frequency: channel.Frequency, Channel: string(channel.ID)}
+		l.open[channel.ID] = line
+	}
+	line.End = seconds
+	line.WPM = channel.WPM
+	line.Text += string(character)
+}
+
+func (l *jsonLines) ChannelDestroyed(channel core.Channel[float64]) {
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
+	l.flush(channel.ID)
+}
+
+func (l *jsonLines) close() {
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
+	for id := range l.open {
+		l.flush(id)
+	}
+}
+
+func (l *jsonLines) flush(id core.ChannelID) {
+	line, ok := l.open[id]
+	delete(l.open, id)
+	if !ok {
+		return
+	}
+	line.Text = strings.TrimSpace(line.Text)
+	if line.Text == "" {
+		return
+	}
+	l.encoder.Encode(line)
+}

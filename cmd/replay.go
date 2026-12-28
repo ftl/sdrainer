@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"context"
+	"io"
+	"os"
 
 	"github.com/ftl/sdrainer/core"
 	"github.com/ftl/sdrainer/iq"
@@ -17,6 +19,7 @@ var replayFlags = struct {
 	threshold       float64
 	contest         string
 	realtime        bool
+	json            bool
 }{}
 
 var replayCmd = &cobra.Command{
@@ -34,11 +37,16 @@ func init() {
 	replayCmd.Flags().Float64Var(&replayFlags.threshold, "threshold", pipeline.DefaultPeakThreshold, "the level above the noise floor that makes a peak, in dB")
 	replayCmd.Flags().StringVar(&replayFlags.contest, "contest", "", "the additional trigger word of a contest, for example cwt in \"cq cwt test dl1abc\"")
 	replayCmd.Flags().BoolVar(&replayFlags.realtime, "realtime", false, "give the samples with the timing of the recording, instead of as fast as possible")
+	replayCmd.Flags().BoolVar(&replayFlags.json, "json", false, "write one JSON line for each over of each channel to stdout, instead of the list of the channels at the end")
 
 	replayCmd.MarkFlagRequired("iq-filename")
 }
 
 func runReplay(ctx context.Context, scope core.ScopeService, channelService replay.ChannelService, spotter replay.Spotter, recorder *iq.Writer, cmd *cobra.Command, args []string) {
+	var jsonLines io.Writer
+	if replayFlags.json {
+		jsonLines = os.Stdout
+	}
 	err := replay.Run(ctx, replay.Options{
 		Filename:        replayFlags.filename,
 		SampleRate:      replayFlags.sampleRate,
@@ -46,6 +54,7 @@ func runReplay(ctx context.Context, scope core.ScopeService, channelService repl
 		PeakThreshold:   replayFlags.threshold,
 		Contest:         replayFlags.contest,
 		Realtime:        replayFlags.realtime,
+		JSONLines:       jsonLines,
 	}, scope, channelService, spotter, recorder)
 	if err != nil {
 		fatalTermination(err)

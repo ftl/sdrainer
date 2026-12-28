@@ -36,6 +36,8 @@ type Options struct {
 	// Realtime gives the chunks with the timing of the recording. Without it the replay runs as
 	// fast as the machine allows, which is what a test needs.
 	Realtime bool
+
+	JSONLines io.Writer // one line for each over of each channel, instead of the list of the channels at the end
 }
 
 func config(options Options) pipeline.Config[float64] {
@@ -54,11 +56,6 @@ func Run(ctx context.Context, options Options, scope core.ScopeService, channelS
 	}
 	defer reader.Close()
 
-	seconds := float64(reader.IQSamples()) / float64(options.SampleRate)
-	fmt.Printf("replaying %s: %.1f s at %d Hz, center %.3f kHz\n",
-		options.Filename, seconds, options.SampleRate, options.CenterFrequency/1000)
-
-	collector := newCollector()
 	p := pipeline.New[float32, float64](config(options), scope)
 	if recorder != nil {
 		// a nil pointer in the interface would not be nil
@@ -66,18 +63,34 @@ func Run(ctx context.Context, options Options, scope core.ScopeService, channelS
 	}
 	p.SetSpotter(spotter)
 	p.Notify(channelService)
-	p.Notify(collector)
 
-	p.Start()
-	err = feed(ctx, p, reader, options)
-	p.Stop()
-	if err != nil {
+	if options.JSONLines != nil {
+		lines := newJSONLines(options.JSONLines, options.SampleRate)
+		p.Notify(lines)
+		err = run(ctx, p, reader, options)
+		lines.close()
 		return err
 	}
 
-	collector.print()
+	seconds := float64(reader.IQSamples()) / float64(options.SampleRate)
+	fmt.Printf("replaying %s: %.1f s at %d Hz, center %.3f kHz\n",
+		options.Filename, seconds, options.SampleRate, options.CenterFrequency/1000)
 
+	collector := newCollector()
+	p.Notify(collector)
+	err = run(ctx, p, reader, options)
+	if err != nil {
+		return err
+	}
+	collector.print()
 	return nil
+}
+
+func run(ctx context.Context, p *pipeline.Pipeline[float32, float64], reader *iq.Reader, options Options) error {
+	p.Start()
+	err := feed(ctx, p, reader, options)
+	p.Stop()
+	return err
 }
 
 // feed gives the samples of the recording to the pipeline.

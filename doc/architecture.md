@@ -107,7 +107,7 @@ by a comma), `--sample-rate` (48000, 96000 or 192000), `--threshold`, `--contest
 
 **The flags of `replay`:** `--iq-filename`, `--iq-sample-rate` (default 12000),
 `--center` (0 gives each frequency as an offset), `--threshold`, `--realtime`,
-`--contest`.
+`--contest`, `--json` (JSON lines on stdout, see section 8.5).
 
 **`--contest` holds for each of the four sources that decode a band.** It takes the
 additional word that the operators of one contest put into their call, for example
@@ -207,6 +207,12 @@ and the `listen` command read that file.
 
 > **Decision: no header in the file.** The commands take the sample rate as a
 > flag. A wrong value gives a wrong result without a message.
+
+The two commands also read a WAV file with 32-bit float samples on 2 channels, I
+left and Q right. Its data chunk has the same layout as a recording. The reader
+finds a WAV file from `RIFF` and `WAVE` at the start of the file, so no flag is
+necessary. A WAV file with other samples gives an error. The commands do not use
+the sample rate of the WAV header, so `--iq-sample-rate` must agree with it.
 
 ## 3. The structure
 
@@ -1674,6 +1680,24 @@ so 120 times faster than real time.
 It writes each channel that gave text at the end, the lowest frequency first.
 That list is the way to find the signals of a recording that are worth a
 transcription.
+
+With `--json`, it writes one JSON line for each over of each channel to stdout,
+and no list at the end. An over ends at `cw.OverMarker` or when the channel is
+destroyed. A line holds:
+
+| Field | Value |
+|---|---|
+| `time` | the start of the first character, in seconds from the start of the recording |
+| `end` | the start of the last character, in seconds |
+| `frequency` | the frequency of the channel at the first character, in Hz |
+| `channel` | the ID of the channel |
+| `wpm` | the speed at the last character |
+| `text` | the text of the over |
+
+This is the format that `tools/iqscore.py` of
+[vail-decoder](https://github.com/TheRealKamisama/vail-decoder) reads, so its
+synthetic I/Q test bands can measure SDRainer. `tools/iqgen.py --float` writes
+those bands as WAV files, and `replay` reads them (section 2.5).
 
 ## 9. The components: the outputs
 

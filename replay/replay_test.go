@@ -2,7 +2,9 @@ package replay
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -180,3 +182,39 @@ func TestReplayStopsWithTheContext(t *testing.T) {
 }
 
 func (s *testChannelService) ChannelQualityChanged(core.Channel[float64]) {}
+
+func TestReplayWritesJSONLines(t *testing.T) {
+	filename := filepath.Join(t.TempDir(), "test.iq")
+	writeRecording(t, filename)
+
+	var out strings.Builder
+	err := Run(context.Background(), Options{
+		Filename:      filename,
+		SampleRate:    testSampleRate,
+		PeakThreshold: pipeline.DefaultPeakThreshold,
+		JSONLines:     &out,
+	}, nil, newTestChannelService(), nil, nil)
+	require.NoError(t, err)
+
+	var line jsonLine
+	require.NoError(t, json.Unmarshal([]byte(out.String()), &line), out.String())
+	assert.InDelta(t, testOffset, line.Frequency, 100)
+	assert.True(t, line.Time >= 0 && line.Time <= line.End && line.End <= testSeconds, out.String())
+	assert.Contains(t, line.Text, "a1bc")
+}
+
+func TestJSONLinesWritesOneLineForEachOver(t *testing.T) {
+	var out strings.Builder
+	lines := newJSONLines(&out, 1000)
+	channel := core.Channel[float64]{ID: "1", Frequency: 7020000, WPM: 20}
+	for i, r := range "cq \nde a1bc" {
+		lines.ChannelCharacterReceived(channel, r, int64(1000*i))
+	}
+	lines.ChannelDestroyed(channel)
+	lines.close()
+
+	assert.Equal(t,
+		`{"time":0,"end":2,"frequency":7020000,"channel":"1","wpm":20,"text":"cq"}`+"\n"+
+			`{"time":4,"end":10,"frequency":7020000,"channel":"1","wpm":20,"text":"de a1bc"}`+"\n",
+		out.String())
+}

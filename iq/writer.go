@@ -2,7 +2,8 @@
 //
 // The file holds the samples in the layout that the pipeline uses: interleaved I and Q values as
 // float32, little endian, without a header. The sample rate and the center frequency are not in the
-// file, and a command takes them as flags. doc/architecture.md, section 9, gives the reason.
+// file, and a command takes them as flags. doc/architecture.md, section 9, gives the reason. The
+// reader also takes a WAV file with 32-bit float samples on 2 channels.
 package iq
 
 import (

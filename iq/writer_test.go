@@ -138,3 +138,57 @@ func TestNewReaderGivesAnErrorForAMissingFile(t *testing.T) {
 
 	assert.Error(t, err)
 }
+
+func writeWAV(t *testing.T, filename string, format uint16, samples []float32) {
+	t.Helper()
+	data := make([]byte, 4*len(samples))
+	for i, v := range samples {
+		binary.LittleEndian.PutUint32(data[4*i:], math.Float32bits(v))
+	}
+	fmtChunk := binary.LittleEndian.AppendUint16(nil, format)
+	fmtChunk = binary.LittleEndian.AppendUint16(fmtChunk, 2)
+	fmtChunk = binary.LittleEndian.AppendUint32(fmtChunk, 96000)
+	fmtChunk = binary.LittleEndian.AppendUint32(fmtChunk, 96000*8)
+	fmtChunk = binary.LittleEndian.AppendUint16(fmtChunk, 8)
+	fmtChunk = binary.LittleEndian.AppendUint16(fmtChunk, 32)
+
+	chunk := func(id string, body []byte) []byte {
+		result := append([]byte(id), binary.LittleEndian.AppendUint32(nil, uint32(len(body)))...)
+		result = append(result, body...)
+		if len(body)%2 == 1 {
+			result = append(result, 0)
+		}
+		return result
+	}
+	body := []byte("WAVE")
+	body = append(body, chunk("fmt ", fmtChunk)...)
+	body = append(body, chunk("auxi", []byte{1, 2, 3})...)
+	body = append(body, chunk("data", data)...)
+	body = append(body, chunk("LIST", []byte("after the data"))...)
+	require.NoError(t, os.WriteFile(filename, chunk("RIFF", body), 0o600))
+}
+
+func TestReaderGivesTheSamplesOfAWAVFile(t *testing.T) {
+	filename := filepath.Join(t.TempDir(), "test.wav")
+	expected := []float32{0.1, -0.1, 0.2, -0.2, 0.3, -0.3}
+	writeWAV(t, filename, 3, expected)
+
+	reader, err := NewReader(filename)
+	require.NoError(t, err)
+	defer reader.Close()
+
+	assert.Equal(t, int64(3), reader.IQSamples())
+	actual := make([]float32, 256)
+	count, err := reader.ReadIQ(actual)
+	assert.Equal(t, io.EOF, err)
+	assert.Equal(t, expected, actual[:count], "the chunk after the data must not come out")
+}
+
+func TestNewReaderGivesAnErrorForAWAVFileWithIntegerSamples(t *testing.T) {
+	filename := filepath.Join(t.TempDir(), "test.wav")
+	writeWAV(t, filename, 1, []float32{0.1, -0.1})
+
+	_, err := NewReader(filename)
+
+	assert.Error(t, err)
+}
