@@ -53,3 +53,4 @@ benchmark-vail: build ${VAIL_SUITE}/band_14040000Hz.truth.json
 	python3 -I ${VAIL_DIR}/tools/iqscore.py --suite ${VAIL_SUITE} --jobs 3 \
 		--report ${VAIL_DIR}/report.json --save-lines ${VAIL_DIR}/lines \
 		--run 'f={wav}; c=$${f##*_}; ${CURDIR}/${BINARY_NAME} replay --iq-filename "$$f" --iq-sample-rate ${VAIL_RATE} --center $${c%Hz.wav} --json'
+	go run ./tools/spotscore ${VAIL_SUITE} ${VAIL_DIR}/lines

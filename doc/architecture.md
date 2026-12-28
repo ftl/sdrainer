@@ -1694,6 +1694,18 @@ destroyed. A line holds:
 | `wpm` | the speed at the last character |
 | `text` | the text of the over |
 
+It also writes one line for each callsign that the pipeline spots:
+
+| Field | Value |
+|---|---|
+| `time` | the start of the character that completed the callsign, in seconds |
+| `frequency` | the frequency of the channel, in Hz |
+| `channel` | the ID of the channel |
+| `spot` | the callsign |
+| `quality` | the quality of the spot: `?`, `V` or `Q` (doc/spot_quality_concept.md) |
+
+A spot line has no `text` field, so `iqscore.py` ignores it.
+
 This is the format that `tools/iqscore.py` of
 [vail-decoder](https://github.com/TheRealKamisama/vail-decoder) reads, so its
 synthetic I/Q test bands can measure SDRainer. `tools/iqgen.py --float` writes
@@ -1708,6 +1720,7 @@ those bands as WAV files, and `replay` reads them (section 2.5).
 3. It builds SDRainer.
 4. It replays each band with `--json` and scores the lines with `iqscore.py`.
    The center frequency of a band comes from its file name.
+5. It scores the spots with `tools/spotscore`.
 
 The target needs git, python3 and numpy. The scores go to stdout,
 `${VAIL_DIR}/report.json` holds the full report, and `${VAIL_DIR}/lines` holds
@@ -1715,6 +1728,21 @@ the lines of each band. The scorer gives a station a frequency tolerance of
 25 Hz. A channel is much wider ("The width of a match" in section 6.3), so two
 stations of one QSO often give one channel, and the scorer then counts one of
 the two as not found.
+
+`tools/spotscore` scores what SDRainer is for: the spots. A station counts only
+if it sends its own callsign. A spot is correct if its base call is the call of a
+station within 100 Hz (`-tol`). The score gives:
+
+- The part of the stations with a correct spot. It also gives this part for
+  the running stations, which send CQ, TEST or QRZ, and for the running
+  stations at 0 dB or more. The callsign stage spots only the running station
+  of a frequency, so the last value is the one that counts for SDRainer.
+- The median latency, from the end of the first callsign that the station sent
+  to its first correct spot.
+- The spots as pairs of callsign and channel: correct, on the wrong frequency
+  (the callsign is in the band, but not near the spot), or busted (the callsign
+  is not in the band). For a busted spot, the score also tells if it had the
+  quality `V` or `Q`.
 
 ## 9. The components: the outputs
 

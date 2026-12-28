@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ftl/hamradio/callsign"
+
 	"github.com/ftl/sdrainer/core"
 	"github.com/ftl/sdrainer/iq"
 	"github.com/ftl/sdrainer/pipeline"
@@ -196,11 +198,23 @@ func TestReplayWritesJSONLines(t *testing.T) {
 	}, nil, newTestChannelService(), nil, nil)
 	require.NoError(t, err)
 
-	var line jsonLine
-	require.NoError(t, json.Unmarshal([]byte(out.String()), &line), out.String())
-	assert.InDelta(t, testOffset, line.Frequency, 100)
-	assert.True(t, line.Time >= 0 && line.Time <= line.End && line.End <= testSeconds, out.String())
-	assert.Contains(t, line.Text, "a1bc")
+	var text string
+	var spots []string
+	for _, raw := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+		var line struct {
+			jsonLine
+			Spot string `json:"spot"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(raw), &line), raw)
+		assert.InDelta(t, testOffset, line.Frequency, 100)
+		assert.True(t, line.Time >= 0 && line.Time <= testSeconds, raw)
+		text += line.Text
+		if line.Spot != "" {
+			spots = append(spots, line.Spot)
+		}
+	}
+	assert.Contains(t, text, "a1bc")
+	assert.Contains(t, spots, "A1BC")
 }
 
 func TestJSONLinesWritesOneLineForEachOver(t *testing.T) {
@@ -210,11 +224,15 @@ func TestJSONLinesWritesOneLineForEachOver(t *testing.T) {
 	for i, r := range "cq \nde a1bc" {
 		lines.ChannelCharacterReceived(channel, r, int64(1000*i))
 	}
+	channel.Callsign = callsign.MustParse("A1BC")
+	channel.Quality = core.ValidQuality
+	lines.ChannelRunningCallsignDetected(channel)
 	lines.ChannelDestroyed(channel)
 	lines.close()
 
 	assert.Equal(t,
 		`{"time":0,"end":2,"frequency":7020000,"channel":"1","wpm":20,"text":"cq"}`+"\n"+
+			`{"time":10,"frequency":7020000,"channel":"1","spot":"A1BC","quality":"V"}`+"\n"+
 			`{"time":4,"end":10,"frequency":7020000,"channel":"1","wpm":20,"text":"de a1bc"}`+"\n",
 		out.String())
 }

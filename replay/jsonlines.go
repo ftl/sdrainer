@@ -19,11 +19,20 @@ type jsonLine struct {
 	Text      string  `json:"text"`
 }
 
+type jsonSpot struct {
+	Time      float64 `json:"time"` // the start of the character that completed the callsign
+	Frequency float64 `json:"frequency"`
+	Channel   string  `json:"channel"`
+	Spot      string  `json:"spot"` // no text field, so tools/iqscore.py ignores the line
+	Quality   string  `json:"quality"`
+}
+
 type jsonLines struct {
 	mutex      sync.Mutex
 	encoder    *json.Encoder
 	sampleRate float64
 	open       map[core.ChannelID]*jsonLine
+	lastChar   map[core.ChannelID]float64
 }
 
 func newJSONLines(out io.Writer, sampleRate int) *jsonLines {
@@ -31,6 +40,7 @@ func newJSONLines(out io.Writer, sampleRate int) *jsonLines {
 		encoder:    json.NewEncoder(out),
 		sampleRate: float64(sampleRate),
 		open:       make(map[core.ChannelID]*jsonLine),
+		lastChar:   make(map[core.ChannelID]float64),
 	}
 }
 
@@ -43,6 +53,7 @@ func (l *jsonLines) ChannelCharacterReceived(channel core.Channel[float64], char
 	}
 
 	seconds := float64(offset) / l.sampleRate
+	l.lastChar[channel.ID] = seconds
 	line, ok := l.open[channel.ID]
 	if !ok {
 		line = &jsonLine{Time: seconds, Frequency: channel.Frequency, Channel: string(channel.ID)}
@@ -53,10 +64,25 @@ func (l *jsonLines) ChannelCharacterReceived(channel core.Channel[float64], char
 	line.Text += string(character)
 }
 
+func (l *jsonLines) ChannelRunningCallsignDetected(channel core.Channel[float64]) {
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
+	// the pipeline spots each callsign that this event gives, right after the character that
+	// completed it
+	l.encoder.Encode(jsonSpot{
+		Time:      l.lastChar[channel.ID],
+		Frequency: channel.Frequency,
+		Channel:   string(channel.ID),
+		Spot:      channel.Callsign.String(),
+		Quality:   string(channel.Quality),
+	})
+}
+
 func (l *jsonLines) ChannelDestroyed(channel core.Channel[float64]) {
 	l.mutex.Lock()
 	defer l.mutex.Unlock()
 	l.flush(channel.ID)
+	delete(l.lastChar, channel.ID)
 }
 
 func (l *jsonLines) close() {
