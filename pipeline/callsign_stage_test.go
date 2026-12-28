@@ -70,6 +70,13 @@ func TestCallsignStageFindsTheRunningStation(t *testing.T) {
 		{name: "cq dx", text: "cq dx a1bc cq dx a1bc "},
 		{name: "cq dx de", text: "cq dx de a1bc cq dx de a1bc "},
 		{name: "cq dx with the callsign in pieces", text: "cq dx a 1 b c cq dx a 1 b c "},
+		{name: "cq pota", text: "cq pota de a1bc a1bc k "},
+		{name: "cq sota twice", text: "cq sota cq sota de a1bc a1bc k "},
+		{name: "cq wwff", text: "cq wwff de a1bc a1bc k "},
+		{name: "qrz", text: "qrz de a1bc qrz de a1bc "},
+		{name: "qrz pota", text: "qrz pota de a1bc qrz pota de a1bc "},
+		{name: "qrz?", text: "qrz? a1bc qrz? a1bc "},
+		{name: "de in pieces", text: "cq cq d e a1bc a1bc k "},
 	}
 
 	for _, tc := range tt {
@@ -548,6 +555,8 @@ func TestCallsignStageIgnoresAFillerWordAlone(t *testing.T) {
 		{name: "thanks for the contact", text: "tnx dx a1bc tnx dx a1bc "},
 		{name: "de at the beginning of an over", text: "de a1bc de a1bc "},
 		{name: "a filler word twice", text: "dx de a1bc dx de a1bc "},
+		{name: "a report that names pota", text: "tnx pota a1bc tnx pota a1bc "},
+		{name: "de in pieces at the beginning of an over", text: "d e a1bc d e a1bc "},
 	}
 
 	for _, tc := range tt {

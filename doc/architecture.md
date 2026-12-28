@@ -900,9 +900,23 @@ its callsign beside one of the words of a call:
 
 | The word stands | The words | Example |
 |---|---|---|
-| keyword, before the callsign | `cq`, `test`, `qrl`, `qrl?`, `tu` | `cq a1bc` |
+| keyword, before the callsign | `cq`, `test`, `qrl`, `qrl?`, `qrz`, `qrz?`, `tu` | `cq a1bc` |
 | keyword, after the callsign | `test` | `a1bc test` |
-| filler, between the two | `de`, `dx` | `cq dx de a1bc` |
+| filler, between the two | `de`, `dx`, `pota`, `sota`, `wwff` | `cq dx de a1bc` |
+
+**`qrz` is a call, like `cq` and `test`.** Only the running station asks "qrz":
+it calls again when it did not copy the station that answered. A channel with a
+`qrz` and a callsign therefore holds a station that runs, and `tu` counts there.
+
+**`pota`, `sota` and `wwff` are filler words, like `dx`.** An activator of a park
+or a summit calls `cq pota de a1bc`, and without these words the search stopped
+at `pota`. A `de` that a slow fist splits into `d e` stopped the search too, so
+the stage joins the two pieces to `de`.
+
+The vail benchmark (section 8.5) found both: `cq pota de on5hjx on5hjx k` was
+decoded without an error three times and gave no spot. The three rules took the
+running stations at 0 dB or more with a spot from 30 to 36 of 67, with no busted
+spot.
 
 **A contest gives each call a word of its own**, and `--contest` holds it. "cq cwt
 test dl1abc" and "cq yo dl1abc" are the calls of two contests, and the word stands

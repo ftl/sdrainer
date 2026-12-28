@@ -22,22 +22,27 @@ const minCallsignHits = 2
 
 // leadingKeywords stand before the callsign of the running station. Each of them says by itself
 // that the callsign behind it belongs to the station that runs: "cq" and "test" are the call,
-// "qrl?" asks for the frequency of a call that follows, and "tu" finishes a QSO of the running
-// station.
+// "qrl?" asks for the frequency of a call that follows, "qrz" asks who called after a QSO, and "tu"
+// finishes a QSO of the running station.
 var leadingKeywords = map[string]bool{
 	"cq":   true,
 	"qrl":  true,
 	"qrl?": true,
+	"qrz":  true,
+	"qrz?": true,
 	"test": true,
 	"tu":   true,
 }
 
-// callKeywords are the two words that make a call by themselves. A channel that saw one of them
-// with a callsign holds a station that runs, and only then does "tu" count, see countWord.
+// callKeywords are the words that make a call by themselves. A channel that saw one of them with a
+// callsign holds a station that runs, and only then does "tu" count, see countWord. Only the
+// station that runs asks "qrz": it calls again when it did not copy the station that answered.
 //
 // The word of a contest joins them, see CallsignStage.contest.
 var callKeywords = map[string]bool{
 	"cq":   true,
+	"qrz":  true,
+	"qrz?": true,
 	"test": true,
 }
 
@@ -58,9 +63,17 @@ var callKeywords = map[string]bool{
 //
 // "dx" is the same case: only "cq dx" is a call, and a "dx" in the text of a QSO, as in "tnx dx",
 // says nothing.
+//
+// "pota", "sota" and "wwff" are the same case too: an activator of a park or a summit calls "cq pota
+// de a1bc", and the vail benchmark showed calls that the decoder copied without an error and that
+// gave no spot, because the search for the callsign stopped at that word. See doc/architecture.md,
+// section 8.5.
 var fillerWords = map[string]bool{
-	"de": true,
-	"dx": true,
+	"pota": true,
+	"sota": true,
+	"wwff": true,
+	"de":   true,
+	"dx":   true,
 }
 
 // trailingKeywords stand after the callsign of the running station, as in "a1bc test". The word of a
@@ -438,6 +451,13 @@ func (d *callsignDetector) endOver() {
 }
 
 func (d *callsignDetector) putWord(word string) {
+	// A slow fist sends a wide gap inside "de", and the decoder then gives "d e". The pieces of a
+	// callsign are joined, but a filler word must be whole, or the search for the callsign stops at
+	// it: "cq d e a1bc a1bc" gave no callsign.
+	if word == "e" && len(d.recent) > 0 && d.recent[len(d.recent)-1] == "d" {
+		d.recent[len(d.recent)-1] = "de"
+		return
+	}
 	d.words++
 	d.recent = append(d.recent, word)
 	if len(d.recent) > maxJoinedWords+2 {
