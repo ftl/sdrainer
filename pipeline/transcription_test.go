@@ -62,24 +62,28 @@ const (
 // make them smaller when the decode gets better, and never make one larger without a reason.
 //
 // The values differ a lot, and one limit for all of them would guard nothing: the signal at
-// −2040 Hz is strong and gives 0.22, and the station at −3244 Hz stands in 3 channels.
+// −2040 Hz is strong and gives 0.15, and the station at −3244 Hz stands in 3 channels.
 //
-// A measurement over 25 runs on 2026-08-20 gave these values for test_14020_12k.iq. The limits stand approximately 15 %
+// **The tables give the values of 2026-12-28**, see "The limits of 2026-12-28" below. The text
+// above each table tells how the first limits of its recording came.
+//
+// A measurement over 25 runs on 2026-08-20 gave the first values for test_14020_12k.iq. The limits stand approximately 15 %
 // above the largest one, because the result of a run was not always the same: the worker took the
 // frames of the two tiers with a select, so the decode of a channel began at another frame in each
 // run. The stream order below removed that.
 //
 //	transcription   measured     limit  what is left of the error
-//	_-2040.txt      0.185–0.222  0.26   the first characters of the transmission
-//	_-3244.txt      0.619        0.71   accepted, the signal cannot be decoded correctly
+//	_-2040.txt      0.148        0.18   the first characters of the transmission
+//	_-3244.txt      0.476        0.55   accepted, the signal cannot be decoded correctly
 //	_-3954.txt      0.341        0.39   the copy of a weak signal, see "The filter of a channel"
-//	_0.txt          0.356–0.378  0.43   3 of its 5 overs, see below
-//	_196.txt        0.571–0.643  0.74   a weak signal at 10.7 dB
+//	_0.txt          0.333        0.39   3 of its 5 overs, see below
+//	_196.txt        0.286        0.33   a weak signal at 10.7 dB
 //
 // **_-3244.txt is accepted as it is.** The whole error is a space between each two characters, and
 // not a wrong character: the decoder gives "o m 1 u m" for "om1um". The operator sends the gap
 // between two characters of his callsign so wide that it is a word gap, and 7 ways to correct it
-// leave the value at 0.619. Section 12.3 of doc/architecture.md holds each measurement.
+// left the value at 0.619. Since 2026-12-28 it is 0.476: the decoder joins one of the three, as in
+// "o g 1 um om1um", and the cause of that is not investigated. Section 12.3 of doc/architecture.md holds each measurement.
 //
 // Do not try to make this value smaller. A change that moves it moves each other signal too, and
 // each of those is worse afterwards.
@@ -92,48 +96,49 @@ const (
 // are correct without one wrong character:
 //
 //	over  rate   text
-//	1     0.600  "p 599"
+//	1     0.400  "p 599"
 //	2     0.500  "599 tu"
 //	3     0.000  "tu if9/it9ppg"
 //	4     0.625  "cq 8b81jb 8b81jb"
 //	5     0.000  "df3na"
 //
-// A measurement over 15 runs on 2026-08-21 gave these values for the second recording,
+// A measurement over 15 runs on 2026-08-21 gave the first values for the second recording,
 // test_14018_12k.iq. Its signals are weaker than the ones of the first recording, and each of them
 // stands beside another signal inside the width of a match, so the text of two stations comes into
 // one channel:
 //
 //	transcription   measured     limit  what is left of the error
-//	_-1224.txt      0.649–0.676  0.78   two weak stations at 13.1 and 11.7 dB
-//	_-2728.txt      0.300–0.350  0.40   the callsign is correct, the text around it is not
-//	_-2986.txt      0.341–0.439  0.51   the copy of a station at 10.3 dB
-//	_-3315.txt      0.467        0.54   2 of its 4 overs are correct, see below
+//	_-1224.txt      0.514        0.60   two weak stations at 13.1 and 11.7 dB
+//	_-2728.txt      0.250        0.29   the callsign is correct, the text around it is not
+//	_-2986.txt      0.317        0.37   the copy of a station at 10.3 dB
+//	_-3315.txt      0.400        0.46   2 of its 4 overs are correct, see below
 //	_-3667.txt      0.462        0.53   a weak station, see "The level of the marks that follows a fade"
-//	_-4962.txt      0.645–0.710  0.82   a fast station at 36 wpm that fades
+//	_-4962.txt      0.613        0.71   a fast station at 36 wpm that fades
 //
-// _-3315.txt holds 4 overs of 3 stations, and the channel at −3452 Hz gives the best value. Both
-// overs of IZ1DXS are correct, and the overs of HB9AVE and F6EYB stand in the other channel at
-// −3322 Hz:
+// _-3315.txt holds 4 overs of 3 stations, and the channel at −3322 Hz gives the best value. The
+// overs of HB9AVE and F6EYB are correct, and both overs of IZ1DXS stand in the other channel at
+// −3452 Hz, which gives 0.433. Before 2026-12-28 the channel at −3452 Hz was the better one, with
+// 0.769, 0.000, 0.800 and 0.000:
 //
 //	over  rate   text
-//	1     0.769  "hb9ave hb9ave"
-//	2     0.000  "iz1dxs"
-//	3     0.800  "f6eyb"
-//	4     0.000  "iz1dxs"
+//	1     0.000  "hb9ave hb9ave"
+//	2     1.000  "iz1dxs"
+//	3     0.000  "f6eyb"
+//	4     1.000  "iz1dxs"
 //
-// A measurement over 15 runs on 2026-08-21 gave these values for the third recording,
+// A measurement over 15 runs on 2026-08-21 gave the first values for the third recording,
 // test_14024_12k.iq. A human listened to each of its channels, and it holds 6 signals that are
 // readable. Section 6.3 of doc/architecture.md holds what the other channels of that recording are:
 //
 //	transcription   measured     limit  what is left of the error
-//	_-1056.txt      0.250        0.29   the first characters of the transmission
-//	_-45.txt        0.319–0.330  0.38   a fast station at 39 wpm
-//	_482.txt        0.444        0.51   the report of a QSO, with numbers
-//	_1951.txt       0.711–0.737  0.85   a weak station with a text that is not a call
-//	_3457.txt       0.314        0.36   the best copy of this recording
-//	_3828.txt       0.625–0.667  0.77   a weak station at 16.4 dB
+//	_-1056.txt      0.214        0.25   the first characters of the transmission
+//	_-45.txt        0.220        0.26   a fast station at 39 wpm
+//	_482.txt        0.317        0.37   the report of a QSO, with numbers
+//	_1951.txt       0.316        0.37   a weak station with a text that is not a call
+//	_3457.txt       0.343        0.36   the best copy of this recording
+//	_3828.txt       0.250        0.29   a weak station at 16.4 dB
 //
-// A measurement over 15 runs on 2026-08-28 gave these values for the fourth recording,
+// A measurement over 15 runs on 2026-08-28 gave the first values for the fourth recording,
 // test_yo-hf-dx_1_48k.iq. It is a recording of a real contest, the YO HF DX contest, over 31 s of
 // the 20 m band at a sample rate of 48000, and it is the first fixture that does not use 12000. It
 // holds 54 transcriptions, thus more signals than the three recordings before it together, and the
@@ -141,60 +146,60 @@ const (
 //
 // The limits stand approximately 15 % above the largest measured value, as for each other fixture.
 //
-//	_-19218.txt      0.778–0.778  0.89   35 wpm, 19.1 dB
-//	_-18438.txt      0.661–0.661  0.76   53 wpm, 10.0 dB
-//	_-17466.txt      0.358–0.377  0.43   28 wpm, 18.1 dB
-//	_-16474.txt      0.528–0.528  0.61   31 wpm, 27.5 dB
-//	_-14599.txt      0.244–0.244  0.28   25 wpm, 22.8 dB
-//	_-13875.txt      0.167–0.333  0.38   32 wpm, 20.0 dB
-//	_-13084.txt      0.292–0.292  0.34   34 wpm, 20.5 dB
-//	_-12472.txt      0.571–0.714  0.82   30 wpm, 16.2 dB
-//	_-11578.txt      0.200–0.200  0.23   39 wpm, 30.6 dB
-//	_-11573.txt      0.200–0.200  0.23   39 wpm, 30.6 dB
-//	_-10666.txt      0.096–0.115  0.13   30 wpm, 33.6 dB
-//	_-10264.txt      0.352–0.352  0.40   28 wpm, 37.4 dB
-//	_-9571.txt       0.122–0.135  0.16   34 wpm, 16.4 dB
-//	_-8474.txt       0.316–0.316  0.48   30 wpm, 10.1 dB, see the outlier below
-//	_-7463.txt       0.208–0.333  0.38   25 wpm, 28.2 dB
-//	_-7447.txt       0.208–0.333  0.38   25 wpm, 28.2 dB
-//	_-7222.txt       0.339        0.39   28 wpm, 32.6 dB, see "The level of the marks that follows a fade"
-//	_-6771.txt       0.196–0.196  0.23   28 wpm, 20.4 dB
-//	_-5977.txt       0.311–0.333  0.38   23 wpm, 27.0 dB
-//	_-5464.txt       0.291–0.309  0.36   34 wpm, 40.0 dB
-//	_-4913.txt       0.214–0.214  0.25   29 wpm, 19.6 dB
-//	_-3978.txt       0.143–0.161  0.19   34 wpm, 28.2 dB
-//	_-3478.txt       0.488–0.488  0.56   26 wpm, 13.3 dB
-//	_-3364.txt       0.488–0.488  0.56   26 wpm, 13.3 dB
-//	_-2888.txt       0.244–0.267  0.31   24 wpm, 20.8 dB
-//	_-2569.txt       0.333        0.38   29 wpm, 26.7 dB, see the stream order below
-//	_-1971.txt       0.255–0.277  0.32   30 wpm, 21.9 dB
-//	_-1958.txt       0.255–0.277  0.32   30 wpm, 21.9 dB
-//	_-1178.txt       0.438–0.438  0.50   33 wpm, 14.0 dB
-//	_-442.txt        0.172–0.207  0.24   36 wpm, 18.3 dB
-//	_521.txt         0.159–0.175  0.20   30 wpm, 37.1 dB
-//	_1198.txt        0.196–0.235  0.27   33 wpm, 32.7 dB
-//	_2028.txt        0.164–0.164  0.19   29 wpm, 29.7 dB
-//	_4158.txt        0.241        0.28   31 wpm, 21.6 dB, see "The filter of a channel"
-//	_4928.txt        0.085–0.085  0.10   32 wpm, 23.7 dB
-//	_5637.txt        0.305–0.305  0.35   31 wpm, 22.0 dB
-//	_6823.txt        0.390–0.390  0.45   32 wpm, 14.3 dB
-//	_7277.txt        0.188        0.22   26 wpm, 10.7 dB, see the stream order below
-//	_7527.txt        0.231–0.269  0.31   27 wpm, 22.9 dB
-//	_8795.txt        0.400–0.440  0.51   29 wpm, 12.0 dB
-//	_9527.txt        0.200–0.200  0.29   13 wpm, 24.5 dB, see the outlier below
-//	_11323.txt       0.846–0.846  0.97   42 wpm, 10.0 dB
-//	_11499.txt       0.415–0.415  0.48   26 wpm, 14.5 dB
-//	_12758.txt       0.261–0.283  0.33   26 wpm, 18.7 dB
-//	_13532.txt       0.389–0.426  0.49   29 wpm, 14.1 dB
-//	_14034.txt       0.328–0.328  0.38   35 wpm, 32.1 dB
-//	_14124.txt       0.328–0.328  0.38   35 wpm, 32.1 dB
-//	_15028.txt       0.516–0.516  0.59   32 wpm, 34.1 dB
-//	_15516.txt       0.429–0.429  0.49   25 wpm, 28.1 dB
-//	_16515.txt       0.281–0.281  0.32   27 wpm, 14.6 dB
-//	_16544.txt       0.281–0.281  0.32   27 wpm, 14.6 dB
-//	_17026.txt       0.452–0.452  0.52   29 wpm, 18.3 dB
-//	_17530.txt       0.275–0.353  0.41   30 wpm, 17.9 dB
-//	_18981.txt       0.593–0.593  0.68   34 wpm, 16.1 dB
+//	_-19218.txt     0.667        0.77   35 wpm, 19.1 dB
+//	_-18438.txt     0.643        0.74   53 wpm, 10.0 dB
+//	_-17466.txt     0.283        0.33   28 wpm, 18.1 dB
+//	_-16474.txt     0.417        0.48   31 wpm, 27.5 dB
+//	_-14599.txt     0.195        0.23   25 wpm, 22.8 dB
+//	_-13875.txt     0.233        0.27   32 wpm, 20.0 dB
+//	_-13084.txt     0.167        0.20   34 wpm, 20.5 dB
+//	_-12472.txt     0.429        0.50   30 wpm, 16.2 dB
+//	_-11578.txt     0.200        0.23   39 wpm, 30.6 dB
+//	_-11573.txt     0.200        0.23   39 wpm, 30.6 dB
+//	_-10666.txt     0.038        0.06   30 wpm, 33.6 dB
+//	_-10264.txt     0.185        0.22   28 wpm, 37.4 dB
+//	_-9571.txt      0.000        0.02   34 wpm, 16.4 dB
+//	_-8474.txt      0.158        0.19   30 wpm, 10.1 dB, see the outlier below
+//	_-7463.txt      0.167        0.20   25 wpm, 28.2 dB
+//	_-7447.txt      0.167        0.20   25 wpm, 28.2 dB
+//	_-7222.txt      0.145        0.17   28 wpm, 32.6 dB, see "The level of the marks that follows a fade"
+//	_-6771.txt      0.196        0.23   28 wpm, 20.4 dB
+//	_-5977.txt      0.178        0.21   23 wpm, 27.0 dB
+//	_-5464.txt      0.218        0.26   34 wpm, 40.0 dB
+//	_-4913.txt      0.161        0.19   29 wpm, 19.6 dB
+//	_-3978.txt      0.071        0.10   34 wpm, 28.2 dB
+//	_-3478.txt      0.537        0.56   26 wpm, 13.3 dB
+//	_-3364.txt      0.537        0.56   26 wpm, 13.3 dB
+//	_-2888.txt      0.156        0.18   24 wpm, 20.8 dB
+//	_-2569.txt      0.143        0.17   29 wpm, 26.7 dB, see the stream order below
+//	_-1971.txt      0.213        0.25   30 wpm, 21.9 dB
+//	_-1958.txt      0.213        0.25   30 wpm, 21.9 dB
+//	_-1178.txt      0.359        0.42   33 wpm, 14.0 dB
+//	_-442.txt       0.121        0.15   36 wpm, 18.3 dB
+//	_521.txt        0.190        0.20   30 wpm, 37.1 dB
+//	_1198.txt       0.176        0.21   33 wpm, 32.7 dB
+//	_2028.txt       0.127        0.15   29 wpm, 29.7 dB
+//	_4158.txt       0.241        0.28   31 wpm, 21.6 dB, see "The filter of a channel"
+//	_4928.txt       0.043        0.07   32 wpm, 23.7 dB
+//	_5637.txt       0.186        0.22   31 wpm, 22.0 dB
+//	_6823.txt       0.339        0.39   32 wpm, 14.3 dB
+//	_7277.txt       0.042        0.07   26 wpm, 10.7 dB, see the stream order below
+//	_7527.txt       0.115        0.14   27 wpm, 22.9 dB
+//	_8795.txt       0.320        0.37   29 wpm, 12.0 dB
+//	_9527.txt       0.100        0.12   13 wpm, 24.5 dB, see the outlier below
+//	_11323.txt      0.615        0.71   42 wpm, 10.0 dB
+//	_11499.txt      0.434        0.48   26 wpm, 14.5 dB
+//	_12758.txt      0.130        0.15   26 wpm, 18.7 dB
+//	_13532.txt      0.204        0.24   29 wpm, 14.1 dB
+//	_14034.txt      0.172        0.20   35 wpm, 32.1 dB
+//	_14124.txt      0.172        0.20   35 wpm, 32.1 dB
+//	_15028.txt      0.375        0.44   32 wpm, 34.1 dB
+//	_15516.txt      0.286        0.33   25 wpm, 28.1 dB
+//	_16515.txt      0.094        0.12   27 wpm, 14.6 dB
+//	_16544.txt      0.094        0.12   27 wpm, 14.6 dB
+//	_17026.txt      0.167        0.20   29 wpm, 18.3 dB
+//	_17530.txt      0.235        0.28   30 wpm, 17.9 dB
+//	_18981.txt      0.667        0.68   34 wpm, 16.1 dB
 //
 // **Twelve of the 54 transcriptions come in six pairs with the same text**, and both limits of a
 // pair are the same value for the same reason: the tracker made two channels of one station, and
@@ -206,15 +211,17 @@ const (
 // whether the pair merged or not: the test takes each channel inside transcriptionTolerance of an
 // offset, so both files of a merged pair point at the one channel that is left.
 //
-// **Two limits hold a rare outlier of the scheduling.** _-8474.txt and _9527.txt gave one value over
+// **Two limits held a rare outlier of the scheduling.** _-8474.txt and _9527.txt gave one value over
 // 30 runs each, 0.316 and 0.200, and one run of 15 under load gave 0.421 and 0.250. The reason is
 // the source of the variance that this file names above: the worker took the frames of the two
 // tiers with a select, so the decode of a channel began at another frame in each run. Both
 // transcriptions are short, 19 and 22 characters, so one character is 0.05 of the error rate and one
-// frame of difference moves the value far. The limits hold the outlier, and they are 0.48 and 0.29.
+// frame of difference moved the value far. The limits held the outlier, and they were 0.48 and 0.29.
+// The stream order below removed that variance, so since 2026-12-28 their limits follow their value
+// as each other limit does.
 //
 // **Two limits guard almost nothing**, because their transcription is very short: _11323.txt holds
-// 13 characters and gives 0.846, and _-19218.txt holds 9 characters and gives 0.778. One wrong
+// 13 characters and gives 0.615, and _-19218.txt holds 9 characters and gives 0.667. One wrong
 // character of a text of that length is 0.08 of the error rate. They stay in the set because the
 // test also asks that a channel exists at that offset at all.
 //
@@ -244,34 +251,41 @@ const (
 // Hz, see section 6.4 of doc/architecture.md. Over the 93 values the mean went from 0.285 to 0.279,
 // 35 values became better and 28 became worse. Three of them rose just above their limit, and their
 // rows give the new value with a limit approximately 15 % above it.
-// A measurement over 15 runs on 2026-08-30 gave these values for the fifth recording,
+//
+// **The limits of 2026-12-28.** After the filter of a channel, each limit is approximately 15 %
+// above the value of that date, and at least 0.02 above it, so a value of 0.000 does not get a
+// limit of 0.00. No limit became larger: 76 of the 93 became smaller, and 17 stayed as they were,
+// because their value is near the limit already. Three parallel runs gave the same 93 values, so the
+// decode is repeatable also under load. The tables give these values and limits.
+//
+// A measurement over 15 runs on 2026-08-30 gave the first values for the fifth recording,
 // test_yo-hf-dx_3_48k.iq. It is the second recording of the YO HF DX contest, 89 s of the 20 m band
 // at 48000, and it is the recording that showed the noise outside the passband of the receiver: see
 // section 6.7 of doc/architecture.md and TrackerStage.reviewSNR. Its 22 transcriptions are what
 // fixes the limit of that rule: they gave the weakest signal against which it must not fire.
 //
-//	_-20248.txt      0.667        0.77   see the past frames below
-//	_-14030.txt      0.236–0.236  0.27
-//	_-11003.txt      0.547–0.623  0.72
-//	_-9054.txt       0.138–0.172  0.20
-//	_-7895.txt       0.414–0.448  0.52
-//	_-7504.txt       0.567–0.567  0.65
-//	_-5508.txt       0.071–0.077  0.09
-//	_-4731.txt       0.667–0.667  0.77
-//	_-2027.txt       0.444–0.463  0.53
-//	_926.txt         0.542–0.542  0.62
-//	_2397.txt        0.500–0.556  0.64
-//	_2954.txt        0.600–0.600  0.69
-//	_3532.txt        0.500        0.58   see "The filter of a channel"
-//	_4507.txt        0.447–0.479  0.55
-//	_4943.txt        0.833–0.833  0.96
-//	_5487.txt        0.552–0.581  0.67
-//	_6207.txt        0.238–0.254  0.29
-//	_7387.txt        0.213–0.235  0.27
-//	_7717.txt        0.462–0.538  0.62
-//	_9003.txt        0.118–0.142  0.16
-//	_12503.txt       0.450–0.457  0.53
-//	_18811.txt       0.647–0.647  0.74
+//	_-20248.txt     0.606        0.70   see the past frames below
+//	_-14030.txt     0.135        0.16
+//	_-11003.txt     0.396        0.46
+//	_-9054.txt      0.086        0.11
+//	_-7895.txt      0.172        0.20
+//	_-7504.txt      0.133        0.16
+//	_-5508.txt      0.065        0.09
+//	_-4731.txt      0.667        0.77
+//	_-2027.txt      0.222        0.26
+//	_926.txt        0.417        0.48
+//	_2397.txt       0.556        0.64
+//	_2954.txt       0.200        0.23
+//	_3532.txt       0.500        0.58   see "The filter of a channel"
+//	_4507.txt       0.351        0.41
+//	_4943.txt       0.333        0.39
+//	_5487.txt       0.476        0.55
+//	_6207.txt       0.249        0.29
+//	_7387.txt       0.191        0.22
+//	_7717.txt       0.462        0.54
+//	_9003.txt       0.087        0.11
+//	_12503.txt      0.264        0.31
+//	_18811.txt      0.618        0.72
 //
 // **Two of its transcriptions lie outside the passband of the receiver**, thus beyond ±18.1 kHz,
 // and they hold the same callsign: _-20248.txt and _18811.txt both say "ea5itt ea5itt". One station
@@ -283,99 +297,99 @@ const (
 // _4943.txt holds 8 characters, so its limit guards nothing beyond the question whether a channel
 // exists at that offset at all.
 var maxTranscriptionErrorRate = map[string]float64{
-	"test_yo-hf-dx_3_48k.iq_-20248.txt": 0.77,
-	"test_yo-hf-dx_3_48k.iq_-14030.txt": 0.27,
-	"test_yo-hf-dx_3_48k.iq_-11003.txt": 0.72,
-	"test_yo-hf-dx_3_48k.iq_-9054.txt":  0.20,
-	"test_yo-hf-dx_3_48k.iq_-7895.txt":  0.52,
-	"test_yo-hf-dx_3_48k.iq_-7504.txt":  0.65,
+	"test_yo-hf-dx_3_48k.iq_-20248.txt": 0.70,
+	"test_yo-hf-dx_3_48k.iq_-14030.txt": 0.16,
+	"test_yo-hf-dx_3_48k.iq_-11003.txt": 0.46,
+	"test_yo-hf-dx_3_48k.iq_-9054.txt":  0.11,
+	"test_yo-hf-dx_3_48k.iq_-7895.txt":  0.20,
+	"test_yo-hf-dx_3_48k.iq_-7504.txt":  0.16,
 	"test_yo-hf-dx_3_48k.iq_-5508.txt":  0.09,
 	"test_yo-hf-dx_3_48k.iq_-4731.txt":  0.77,
-	"test_yo-hf-dx_3_48k.iq_-2027.txt":  0.53,
-	"test_yo-hf-dx_3_48k.iq_926.txt":    0.62,
+	"test_yo-hf-dx_3_48k.iq_-2027.txt":  0.26,
+	"test_yo-hf-dx_3_48k.iq_926.txt":    0.48,
 	"test_yo-hf-dx_3_48k.iq_2397.txt":   0.64,
-	"test_yo-hf-dx_3_48k.iq_2954.txt":   0.69,
+	"test_yo-hf-dx_3_48k.iq_2954.txt":   0.23,
 	"test_yo-hf-dx_3_48k.iq_3532.txt":   0.58,
-	"test_yo-hf-dx_3_48k.iq_4507.txt":   0.55,
-	"test_yo-hf-dx_3_48k.iq_4943.txt":   0.96,
-	"test_yo-hf-dx_3_48k.iq_5487.txt":   0.67,
+	"test_yo-hf-dx_3_48k.iq_4507.txt":   0.41,
+	"test_yo-hf-dx_3_48k.iq_4943.txt":   0.39,
+	"test_yo-hf-dx_3_48k.iq_5487.txt":   0.55,
 	"test_yo-hf-dx_3_48k.iq_6207.txt":   0.29,
-	"test_yo-hf-dx_3_48k.iq_7387.txt":   0.27,
-	"test_yo-hf-dx_3_48k.iq_7717.txt":   0.62,
-	"test_yo-hf-dx_3_48k.iq_9003.txt":   0.16,
-	"test_yo-hf-dx_3_48k.iq_12503.txt":  0.53,
-	"test_yo-hf-dx_3_48k.iq_18811.txt":  0.74,
-	"test_yo-hf-dx_1_48k.iq_-19218.txt": 0.89,
-	"test_yo-hf-dx_1_48k.iq_-18438.txt": 0.76,
-	"test_yo-hf-dx_1_48k.iq_-17466.txt": 0.43,
-	"test_yo-hf-dx_1_48k.iq_-16474.txt": 0.61,
-	"test_yo-hf-dx_1_48k.iq_-14599.txt": 0.28,
-	"test_yo-hf-dx_1_48k.iq_-13875.txt": 0.38,
-	"test_yo-hf-dx_1_48k.iq_-13084.txt": 0.34,
-	"test_yo-hf-dx_1_48k.iq_-12472.txt": 0.82,
+	"test_yo-hf-dx_3_48k.iq_7387.txt":   0.22,
+	"test_yo-hf-dx_3_48k.iq_7717.txt":   0.54,
+	"test_yo-hf-dx_3_48k.iq_9003.txt":   0.11,
+	"test_yo-hf-dx_3_48k.iq_12503.txt":  0.31,
+	"test_yo-hf-dx_3_48k.iq_18811.txt":  0.72,
+	"test_yo-hf-dx_1_48k.iq_-19218.txt": 0.77,
+	"test_yo-hf-dx_1_48k.iq_-18438.txt": 0.74,
+	"test_yo-hf-dx_1_48k.iq_-17466.txt": 0.33,
+	"test_yo-hf-dx_1_48k.iq_-16474.txt": 0.48,
+	"test_yo-hf-dx_1_48k.iq_-14599.txt": 0.23,
+	"test_yo-hf-dx_1_48k.iq_-13875.txt": 0.27,
+	"test_yo-hf-dx_1_48k.iq_-13084.txt": 0.20,
+	"test_yo-hf-dx_1_48k.iq_-12472.txt": 0.50,
 	"test_yo-hf-dx_1_48k.iq_-11578.txt": 0.23,
 	"test_yo-hf-dx_1_48k.iq_-11573.txt": 0.23,
-	"test_yo-hf-dx_1_48k.iq_-10666.txt": 0.13,
-	"test_yo-hf-dx_1_48k.iq_-10264.txt": 0.40,
-	"test_yo-hf-dx_1_48k.iq_-9571.txt":  0.16,
-	"test_yo-hf-dx_1_48k.iq_-8474.txt":  0.48,
-	"test_yo-hf-dx_1_48k.iq_-7463.txt":  0.38,
-	"test_yo-hf-dx_1_48k.iq_-7447.txt":  0.38,
-	"test_yo-hf-dx_1_48k.iq_-7222.txt":  0.39,
+	"test_yo-hf-dx_1_48k.iq_-10666.txt": 0.06,
+	"test_yo-hf-dx_1_48k.iq_-10264.txt": 0.22,
+	"test_yo-hf-dx_1_48k.iq_-9571.txt":  0.02,
+	"test_yo-hf-dx_1_48k.iq_-8474.txt":  0.19,
+	"test_yo-hf-dx_1_48k.iq_-7463.txt":  0.20,
+	"test_yo-hf-dx_1_48k.iq_-7447.txt":  0.20,
+	"test_yo-hf-dx_1_48k.iq_-7222.txt":  0.17,
 	"test_yo-hf-dx_1_48k.iq_-6771.txt":  0.23,
-	"test_yo-hf-dx_1_48k.iq_-5977.txt":  0.38,
-	"test_yo-hf-dx_1_48k.iq_-5464.txt":  0.36,
-	"test_yo-hf-dx_1_48k.iq_-4913.txt":  0.25,
-	"test_yo-hf-dx_1_48k.iq_-3978.txt":  0.19,
+	"test_yo-hf-dx_1_48k.iq_-5977.txt":  0.21,
+	"test_yo-hf-dx_1_48k.iq_-5464.txt":  0.26,
+	"test_yo-hf-dx_1_48k.iq_-4913.txt":  0.19,
+	"test_yo-hf-dx_1_48k.iq_-3978.txt":  0.10,
 	"test_yo-hf-dx_1_48k.iq_-3478.txt":  0.56,
 	"test_yo-hf-dx_1_48k.iq_-3364.txt":  0.56,
-	"test_yo-hf-dx_1_48k.iq_-2888.txt":  0.31,
-	"test_yo-hf-dx_1_48k.iq_-2569.txt":  0.38,
-	"test_yo-hf-dx_1_48k.iq_-1971.txt":  0.32,
-	"test_yo-hf-dx_1_48k.iq_-1958.txt":  0.32,
-	"test_yo-hf-dx_1_48k.iq_-1178.txt":  0.50,
-	"test_yo-hf-dx_1_48k.iq_-442.txt":   0.24,
+	"test_yo-hf-dx_1_48k.iq_-2888.txt":  0.18,
+	"test_yo-hf-dx_1_48k.iq_-2569.txt":  0.17,
+	"test_yo-hf-dx_1_48k.iq_-1971.txt":  0.25,
+	"test_yo-hf-dx_1_48k.iq_-1958.txt":  0.25,
+	"test_yo-hf-dx_1_48k.iq_-1178.txt":  0.42,
+	"test_yo-hf-dx_1_48k.iq_-442.txt":   0.15,
 	"test_yo-hf-dx_1_48k.iq_521.txt":    0.20,
-	"test_yo-hf-dx_1_48k.iq_1198.txt":   0.27,
-	"test_yo-hf-dx_1_48k.iq_2028.txt":   0.19,
+	"test_yo-hf-dx_1_48k.iq_1198.txt":   0.21,
+	"test_yo-hf-dx_1_48k.iq_2028.txt":   0.15,
 	"test_yo-hf-dx_1_48k.iq_4158.txt":   0.28,
-	"test_yo-hf-dx_1_48k.iq_4928.txt":   0.10,
-	"test_yo-hf-dx_1_48k.iq_5637.txt":   0.35,
-	"test_yo-hf-dx_1_48k.iq_6823.txt":   0.45,
-	"test_yo-hf-dx_1_48k.iq_7277.txt":   0.22,
-	"test_yo-hf-dx_1_48k.iq_7527.txt":   0.31,
-	"test_yo-hf-dx_1_48k.iq_8795.txt":   0.51,
-	"test_yo-hf-dx_1_48k.iq_9527.txt":   0.29,
-	"test_yo-hf-dx_1_48k.iq_11323.txt":  0.97,
+	"test_yo-hf-dx_1_48k.iq_4928.txt":   0.07,
+	"test_yo-hf-dx_1_48k.iq_5637.txt":   0.22,
+	"test_yo-hf-dx_1_48k.iq_6823.txt":   0.39,
+	"test_yo-hf-dx_1_48k.iq_7277.txt":   0.07,
+	"test_yo-hf-dx_1_48k.iq_7527.txt":   0.14,
+	"test_yo-hf-dx_1_48k.iq_8795.txt":   0.37,
+	"test_yo-hf-dx_1_48k.iq_9527.txt":   0.12,
+	"test_yo-hf-dx_1_48k.iq_11323.txt":  0.71,
 	"test_yo-hf-dx_1_48k.iq_11499.txt":  0.48,
-	"test_yo-hf-dx_1_48k.iq_12758.txt":  0.33,
-	"test_yo-hf-dx_1_48k.iq_13532.txt":  0.49,
-	"test_yo-hf-dx_1_48k.iq_14034.txt":  0.38,
-	"test_yo-hf-dx_1_48k.iq_14124.txt":  0.38,
-	"test_yo-hf-dx_1_48k.iq_15028.txt":  0.59,
-	"test_yo-hf-dx_1_48k.iq_15516.txt":  0.49,
-	"test_yo-hf-dx_1_48k.iq_16515.txt":  0.32,
-	"test_yo-hf-dx_1_48k.iq_16544.txt":  0.32,
-	"test_yo-hf-dx_1_48k.iq_17026.txt":  0.52,
-	"test_yo-hf-dx_1_48k.iq_17530.txt":  0.41,
+	"test_yo-hf-dx_1_48k.iq_12758.txt":  0.15,
+	"test_yo-hf-dx_1_48k.iq_13532.txt":  0.24,
+	"test_yo-hf-dx_1_48k.iq_14034.txt":  0.20,
+	"test_yo-hf-dx_1_48k.iq_14124.txt":  0.20,
+	"test_yo-hf-dx_1_48k.iq_15028.txt":  0.44,
+	"test_yo-hf-dx_1_48k.iq_15516.txt":  0.33,
+	"test_yo-hf-dx_1_48k.iq_16515.txt":  0.12,
+	"test_yo-hf-dx_1_48k.iq_16544.txt":  0.12,
+	"test_yo-hf-dx_1_48k.iq_17026.txt":  0.20,
+	"test_yo-hf-dx_1_48k.iq_17530.txt":  0.28,
 	"test_yo-hf-dx_1_48k.iq_18981.txt":  0.68,
-	"test_14018_12k.iq_-1224.txt":       0.78,
-	"test_14018_12k.iq_-2728.txt":       0.40,
-	"test_14018_12k.iq_-2986.txt":       0.51,
-	"test_14018_12k.iq_-3315.txt":       0.54,
+	"test_14018_12k.iq_-1224.txt":       0.60,
+	"test_14018_12k.iq_-2728.txt":       0.29,
+	"test_14018_12k.iq_-2986.txt":       0.37,
+	"test_14018_12k.iq_-3315.txt":       0.46,
 	"test_14018_12k.iq_-3667.txt":       0.53,
-	"test_14018_12k.iq_-4962.txt":       0.82,
-	"test_14020_12k.iq_-2040.txt":       0.26,
-	"test_14020_12k.iq_-3244.txt":       0.71,
+	"test_14018_12k.iq_-4962.txt":       0.71,
+	"test_14020_12k.iq_-2040.txt":       0.18,
+	"test_14020_12k.iq_-3244.txt":       0.55,
 	"test_14020_12k.iq_-3954.txt":       0.39,
-	"test_14020_12k.iq_0.txt":           0.43,
-	"test_14020_12k.iq_196.txt":         0.74,
-	"test_14024_12k.iq_-1056.txt":       0.29,
-	"test_14024_12k.iq_-45.txt":         0.38,
-	"test_14024_12k.iq_482.txt":         0.49,
-	"test_14024_12k.iq_1951.txt":        0.85,
+	"test_14020_12k.iq_0.txt":           0.39,
+	"test_14020_12k.iq_196.txt":         0.33,
+	"test_14024_12k.iq_-1056.txt":       0.25,
+	"test_14024_12k.iq_-45.txt":         0.26,
+	"test_14024_12k.iq_482.txt":         0.37,
+	"test_14024_12k.iq_1951.txt":        0.37,
 	"test_14024_12k.iq_3457.txt":        0.36,
-	"test_14024_12k.iq_3828.txt":        0.77,
+	"test_14024_12k.iq_3828.txt":        0.29,
 }
 
 // Two limits changed with the character of the decoder for a character that it cannot read, on

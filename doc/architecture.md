@@ -2182,6 +2182,72 @@ The "alone" and "plain" rows come from a one-off variant of the tool, not from
 The median start of a matched mark is 1 to 2 ms before the true start, and the
 median end 3 to 4 ms after the true end.
 
+#### A second seed
+
+Each change of the decoder since the benchmark became reproducible was measured
+with one suite, thus one seed for each band, 67 running stations at 0 dB or more.
+One station is 1.5 % of that, so a gain of one or two stations can be a property
+of that suite. A second suite with other seeds (2026-12-28) checks if the gains
+hold:
+
+```
+python3 -I tools/iqgen.py -o suite2/clean.wav --scenario clean --seed 201 --center 14040000 --rate 96000 --float
+```
+
+and the same for weak (202, 7025000), crowded (203, 21030000), fading (204,
+10115000), timing (205, 3545000) and band (206, 14040000). The standard suite
+uses the seeds 101 to 106. Each commit was built and scored with the
+`tools/spotscore` of 2026-12-28:
+
+| The commit | Seed 1: running ≥ 0 dB | Seed 2: running ≥ 0 dB | Seed 2: busted spots |
+|---|---|---|---|
+| reproducible benchmark (0029fdc) | 30 of 67 | 30 of 77 | 0 |
+| callsign keywords (9a9ac72) | 36 (+6) | 36 (+6) | 0 |
+| past frames (f3ea1b7) | 36 | 36 | 0 |
+| 1 hit before `test` (93be5f9) | 36 | 37 (+1) | 1 |
+| learned word limit (86a6fb9) | 39 (+3) | 46 (+9) | 1 |
+| level of the marks (6663d4a) | 42 (+3) | 53 (+7) | 1 |
+| filter of a channel (45e9dd6) | 45 (+3) | 55 (+2) | 2 |
+| tolerant keywords (83385f9) | 47 (+2) | 57 (+2) | 1 |
+
+- **Each gain holds.** No step made the second seed worse, and the two
+  changes of the decoder (the learned word limit and the level of the marks)
+  gave more on the second seed than on the first one. Seed 2 has 77 running
+  stations at 0 dB or more and 20 of them in the fading band, against 11.
+- **The second seed has busted spots, the first one has none.** All of them
+  have the quality `?`, and all of them come from the single hit before `test`
+  (section 6.5): `sx9pl test` for SQ9PL, `u5txp test` for K5TXP at 1 dB, and
+  `om1wm test` for OM2WM. The tolerant keywords removed OM1WM: `fq om2wm om2wm`
+  is a call since then, so OM2WM got 2 hits.
+- **The median time to the spot differs.** It is 4.9 s for seed 1 and 11.8 s
+  for seed 2 with the same commit. The timing band gives 41 s and the weak band
+  45 s on seed 2.
+
+The cause is the mix of the stations with a spot, not a slower spot of the same
+kind of station. The time from the first callsign of a station to its spot, by
+the keying of the station:
+
+| Keying | Seed 1: stations, median time | Seed 2: stations, median time | Seed 2: spot after the first over |
+|---|---|---|---|
+| keyer | 37, 3.9 s | 47, 4.7 s | 27 of 47 |
+| bug | 9, 5.6 s | 6, 24.8 s | 2 of 6 |
+| hand | 5, 25.2 s | 10, 46.5 s | 1 of 10 |
+| farnsworth | 1, 42.3 s | 3, 41.1 s | 0 of 3 |
+
+- **A keyer gives its spot as fast on both seeds.**
+- **Seed 2 spots more stations that need more than one over.** 19 of its 66
+  stations with a spot use a hand key, a bug or Farnsworth timing, against 15 of
+  52, and the fading band gives 12 spots instead of 3. 36 of the 66 need two
+  overs or more, against 20 of 52. One over of a call takes 11 to 18 s, so each
+  over that gives no hit adds that time.
+- **The spacing of a hand key cuts or joins the callsign.** The first overs of
+  the slowest stations of the timing band hold `de jj 0bhc jj0bhc` (JJ0BHC, 15
+  WPM), `test de jf 1ter jf1ter` and `de jf1tertest` (JF1TER), and
+  `cq sota de om1rc om1rck` (OM1RC). A piece with more than 3 characters, as
+  `0bhc` and `1ter`, is not joined (`maxJoinedWordLength`), and a lost word gap
+  gives a word that is no callsign. The repetition then holds only one correct
+  callsign, so the over gives no hit.
+
 ## 9. The components: the outputs
 
 ### 9.1 `cluster`
