@@ -56,6 +56,7 @@ type mark struct {
 	Channel   string  `json:"channel"`
 	MarkUnit  float64 `json:"mark_unit"`
 	GapUnit   float64 `json:"gap_unit"`
+	WordGap   float64 `json:"word_gap"` // 0 in the lines of an older replay, which used 5 units
 }
 
 type gapClass int
@@ -225,10 +226,17 @@ func compare(tx transmission, decoded []mark) counts {
 	return result
 }
 
+func wordGapOf(m mark) float64 {
+	if m.WordGap > 0 {
+		return m.WordGap
+	}
+	return wordGapDits * m.GapUnit
+}
+
 func decodedGap(before, after mark) gapClass {
 	gap := after.Start - before.End
 	switch {
-	case gap >= wordGapDits*after.GapUnit:
+	case gap >= wordGapOf(after):
 		return wordGap
 	case gap >= charGapDits*after.GapUnit:
 		return charGap

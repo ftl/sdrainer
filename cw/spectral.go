@@ -194,8 +194,10 @@ func (d *SpectralDemodulator[M]) SpaceLevel() float64 {
 	return d.spaceLevel
 }
 
-func (d *SpectralDemodulator[M]) Units() (mark, gap float64) {
-	return float64(d.decoder.markUnits.Get()), float64(d.decoder.gapUnits.Get())
+func (d *SpectralDemodulator[M]) Units() (mark, gap, wordGap float64) {
+	// wordGap is the word limit in ticks
+	gapUnit := d.decoder.gapUnits.Get()
+	return float64(d.decoder.markUnits.Get()), float64(gapUnit), float64(d.decoder.wordGap() * gapUnit)
 }
 
 // Tick puts the next value of the signal envelope into the demodulator and returns the state of

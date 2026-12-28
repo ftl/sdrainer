@@ -1502,6 +1502,32 @@ signals, as the sum of their 5 error rates:
 A time constant that is too short takes the level down inside one character: 250
 ms is 4 dits at 18.75 WPM.
 
+A measurement with `tools/markscore` (section 8.5) confirms that the level loses
+marks in Rayleigh fading: 8.5 % of the marks of the stations at 0 dB or more are
+missed. Two changes that let the level follow a fade were measured and rejected
+(2026-12-28):
+
+| Variant | Rayleigh: missed | Rayleigh: merged | Keyer: gap class | Running ≥ 0 dB spotted | Transcriptions: mean, over the limit |
+|---|---|---|---|---|---|
+| 750 ms, now | 8.5 | 8.8 | 2.4 | 36/67 | 0.330, 0 |
+| a decay of 200 ms while the state is a mark | 4.0 | 11.9 | 2.7 | 35/67 | 0.338, 10 |
+| a decay of 100 ms while the state is a mark | 2.9 | 14.8 | 3.0 | 33/67 | 0.360, 24 |
+| at the end of each mark, half the way (in dB) to its peak | 5.8 | 9.8 | 4.0 | 34/67 | 0.334, 9 |
+| at the end of each mark, the peak of the mark | 5.0 | 10.3 | 5.1 | 34/67 | 0.334, 14 |
+
+- **A fast decay during a mark follows the falling edge of the mark.** The limit
+  goes down with the edge, the mark does not end, and the next element merges
+  with it.
+- **A level from the peak of the last mark changes from mark to mark.** The STFT
+  window makes the peak of a short dit lower than the peak of a dah, so the
+  limit moves with each element. The lengths of the marks and the gaps then
+  change, and more gaps get the wrong class.
+
+None of the variants spots more stations or gives better transcriptions. A level
+of the marks alone cannot follow a fade without these costs. A limit that uses
+the level of the noise does not depend on the level of the marks, but that is not
+measured yet.
+
 **The demodulator waits before its first decision.** A demodulator that starts
 knows neither level, so the span is 0 and each value above 0 would be a mark.
 It reports a gap until the window holds one sixteenth of its values, which is
@@ -1540,8 +1566,49 @@ words is 7. Each decision uses the middle between two of those values:
 |---|---|
 | a mark is a da | 2 dits |
 | a gap ends the character | 2 dits |
-| a gap ends the word | 5 dits |
+| a gap ends the word | 5 dits, or 1.6 times the learned gap between two characters if that is more |
 | a mark is no element | 6 dits |
+
+**The decoder learns the gap between two characters of each signal.** Hand
+keys, bugs and farnsworth timing make that gap longer than 3 dits. On the
+vail-decoder benchmark (section 8.5), the median is 3.4 dits for a keyer, 4.2
+dits for a hand key and a bug, and 11.6 dits for farnsworth timing. With the
+fixed limit of 5 dits, 28 % of the gaps between two characters of a hand key or
+a bug became a word gap, and all of them for farnsworth timing. A space inside a
+callsign makes the callsign lost for the spot.
+
+`gapClasses` keeps the last 16 gaps that end a character or a word, in units of
+the gaps, without the gap before an over. The gaps between two characters are
+the most gaps of a text, so the 30th percentile of the window is inside their
+class. The word limit is 1.6 times that value, but at least 5 dits.
+
+**Why not a limit between two classes.** A split of the window into two classes
+(two means on the logarithm) with the limit between them was measured first. It
+made the real recordings worse (mean error rate 0.330 to 0.335, 9 transcriptions
+over their limit): the long class holds the word gaps and also the pauses of the
+operator, and the limit follows the pauses. In a contest the word gaps are short,
+and the words of the exchange ran together: `la3bo gd 5nn 198` became
+`la3bogd5nn198`.
+
+The measurement (2026-12-28). "Gap class" is the part of the gaps between two
+matched marks with the wrong class, from `tools/markscore` for the stations at 0
+dB or more:
+
+| Variant | Running ≥ 0 dB spotted | Gap class: all, hand, bug, keyer | Transcriptions: mean, over the limit |
+|---|---|---|---|
+| fixed 5 dits | 36/67 | 5.0, 10.0, 6.8, 2.4 | 0.330, 0 |
+| two classes, limit between them | 38/67 | 3.8, 6.9, -, 2.9 | 0.341, 13 |
+| the same, at least 5 dits | 38/67 | 3.6, 6.8, -, 2.8 | 0.335, 9 |
+| **1.6 × the 30th percentile, at least 5 dits** | **39/67** | **3.1, 5.6, 3.0, 2.4** | **0.324, 0** |
+
+The factors 1.5 to 1.8 and the percentiles 0.25 to 0.35 give 38 to 40 of 67 and
+a mean of 0.323 to 0.325, so the values are not on an edge. The farnsworth
+stations went from 22.7 % to 5.5 % wrong gaps.
+
+The benchmark now has 1 busted spot, `S4MJ` with the quality `?`. The station is
+UB4MJ with a bug: the decoder took one da of the `B` as a dit (`u s4mj test`),
+and the single hit before `test` (section 6.5) made the spot. Before this change
+the callsign of this station was cut into its characters, so it gave no spot.
 
 #### The alphabet of the decoder
 
@@ -1550,7 +1617,7 @@ The decoder gives more than the characters of the code table:
 | The character | What it means |
 |---|---|
 | a letter, a digit, a sign | the code table of `digimodes` gives it |
-| a space | a gap of 5 dits or more, thus a word break |
+| a space | a gap of 5 dits or more (see the word limit above), thus a word break |
 | `\n` | a gap of 30 dits or more, thus the end of an over |
 | U+FFFD | the decoder could not read the character |
 
@@ -1826,10 +1893,11 @@ the falling edge of the mark (`pipeline.Mark`):
 | `channel` | the ID of the channel |
 | `mark_unit` | the unit of the marks of the decoder after this mark, in seconds |
 | `gap_unit` | the unit of the gaps of the decoder, with which it took the gap before this mark, in seconds |
+| `word_gap` | the word limit of the decoder for the gap before this mark, in seconds |
 
-With the two units, a tool can repeat the decisions of `cw.Decoder`: a mark of 2
+With these values, a tool can repeat the decisions of `cw.Decoder`: a mark of 2
 units or more is a dah, a gap of 2 units or more ends a character, and a gap of
-5 units or more ends a word.
+`word_gap` or more ends a word.
 
 This is the format that `tools/iqscore.py` of
 [vail-decoder](https://github.com/TheRealKamisama/vail-decoder) reads, so its
@@ -1918,13 +1986,16 @@ The "alone" and "plain" rows come from a one-off variant of the tool, not from
 - **Rayleigh fading loses marks.** 8 % are missed, and 10 % at 10 dB or more,
   with almost no merged or spurious marks. That agrees with a level of the marks
   that falls too slowly (`markDecayTime` 750 ms): a mark in a fade stays under
-  the limit. This is not confirmed by a direct test yet.
+  the limit. A faster level removes most of the missed marks, but it costs more
+  than it gives (section 7.1, "The level of the marks goes down with 750 ms").
 - **Slow fading (qsb) gives extra marks.** 6.5 % spurious and 5 % merged. The
   probable cause is a limit that is too near the noise while the signal is weak.
   This is also not confirmed yet.
 - **Without these impairments, the keying decision is almost perfect** (plain
   keyer: 1 % missed, nothing else). The rest is timing: hand keys and bugs get
   6 to 7 % of the gaps wrong, and farnsworth 22 %, against 0.7 % for a keyer.
+  Almost all of these are gaps between two characters that became a word gap.
+  The learned word limit (section 7.2) removes most of them.
 
 The median start of a matched mark is 1 to 2 ms before the true start, and the
 median end 3 to 4 ms after the true end.
@@ -2369,6 +2440,11 @@ correct, and the elements behind them are correct: the dit is 64 ms, the da is
 With a word limit of 8 dits instead of 5 the error rate falls to 0.495, and that
 limit makes each other signal worse. 7 other ways were measured, and each of
 them leaves the value at 0.619.
+
+**The learned word limit (section 7.2) makes it better.** The value is now
+0.476, and the callsign comes as one word: `"w g 1 um om1um"`. The first
+callsign still has spaces, because the decoder learns the gaps of the operator
+from that callsign on. The limit of the test is not changed yet.
 
 **A part of this error is not a defect.** A human hears `"om1um"` as one
 callsign because a callsign is one word, and not because the gaps are narrow. A

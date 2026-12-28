@@ -485,3 +485,50 @@ func TestDecoderGivesOneMarkerForOneGap(t *testing.T) {
 
 	assert.Equal(t, "paris"+string(OverMarker)+"paris", buffer.String())
 }
+
+// TestDecoderLearnsTheGapBetweenTwoCharacters covers hand keys, bugs and farnsworth timing: their gap
+// between two characters is longer than 3 dits, and the fixed limit of a word gap would cut each
+// word into its characters.
+func TestDecoderLearnsTheGapBetweenTwoCharacters(t *testing.T) {
+	const (
+		sampleRate = 48000
+		blockSize  = 512
+		wpm        = 25
+	)
+	tt := []struct {
+		name   string
+		timing timing
+	}{
+		{"keyer", defaultTiming},
+		{"slow hand", timing{1, 3, 1, 6, 14}},
+		{"farnsworth", timing{1, 3, 1, 9, 21}},
+	}
+	for _, tc := range tt {
+		t.Run(tc.name, func(t *testing.T) {
+			buffer := bytes.NewBuffer([]byte{})
+			decoder := NewDecoder(NewTextSink(buffer), sampleRate, blockSize)
+
+			stream := generateStream(sampleRate, blockSize, wpm, tc.timing, "cq cq de dl1abc dl1abc k")
+			for _, state := range stream {
+				decoder.Tick(state == "1")
+			}
+			decoder.stop()
+
+			assert.True(t, strings.HasSuffix(strings.TrimSpace(buffer.String()), " dl1abc dl1abc k"), "got %q", buffer.String())
+		})
+	}
+}
+
+func TestGapClassesFollowTheGapBetweenTwoCharacters(t *testing.T) {
+	classes := newGapClasses()
+	for _, gap := range []ticks{3, 7, 3.2, 3.4, 8, 15, 3.1} {
+		classes.put(gap)
+	}
+	assert.Equal(t, wordGapDits, classes.wordGap, "a keyer keeps the limit, a pause does not raise it")
+
+	classes.reset()
+	for _, gap := range []ticks{11, 27, 11.5, 12, 25, 11.8, 11.2} {
+		classes.put(gap)
+	}
+	assert.InDelta(t, 1.6*11.2, float64(classes.wordGap), 0.01, "farnsworth timing moves the limit up")
+}

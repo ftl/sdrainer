@@ -27,7 +27,8 @@ type Mark struct { // one mark of the keying, as the demodulator decided it, for
 	Start    int64   `json:"start"` // offset in samples, like the offset of a character
 	End      int64   `json:"end"`
 	MarkUnit float64 `json:"mark_unit"` // in samples; the decoder takes a mark of 2 units or more as a dah
-	GapUnit  float64 `json:"gap_unit"`  // in samples; the decoder took the gap before this mark with this unit: 2 units or more end a character, 5 a word
+	GapUnit  float64 `json:"gap_unit"`  // in samples; the decoder took the gap before this mark with this unit: 2 units or more end a character
+	WordGap  float64 `json:"word_gap"`  // in samples; the decoder took the gap before this mark as a word gap from this length on
 }
 
 type DecodeStage[S, F dsp.Number] struct {
@@ -90,12 +91,13 @@ func (d *channelDecoder[S, F]) tick(envelope S) {
 		d.markStart = d.ticks
 	case !state && d.marking:
 		// after the tick, so that the units hold this mark, as the decoder used them
-		markUnit, gapUnit := d.demodulator.Units()
+		markUnit, gapUnit, wordGap := d.demodulator.Units()
 		d.reporter.emitChannelMarkReceived(d.channel, Mark{
 			Start:    d.base + d.markStart*d.hop,
 			End:      d.base + d.ticks*d.hop,
 			MarkUnit: markUnit * float64(d.hop),
 			GapUnit:  gapUnit * float64(d.hop),
+			WordGap:  wordGap * float64(d.hop),
 		})
 	}
 	d.marking = state

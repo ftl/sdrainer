@@ -52,7 +52,7 @@ const (
 	// use the middle between two of these values as their limit.
 	ditDaRatio  ticks = 2 // a mark of 2 dits or more is a da
 	charGapDits ticks = 2 // a gap of 2 dits or more ends the character
-	wordGapDits ticks = 5 // a gap of 5 dits or more ends the word
+	wordGapDits ticks = 5 // a gap of 5 dits or more ends the word, or more if the gaps between characters are longer, see wordGap
 	maxMarkDits ticks = 6 // a mark of 6 dits or more is not an element of a character
 
 	// overGapDits is the length of a gap that ends an over, thus one transmission of one station,
@@ -64,6 +64,18 @@ const (
 	// dits, and the break between two transmissions is 41.1 dits. 30 stands between the two, with
 	// margin on each side. doc/architecture.md, section 7.2, holds the measurement.
 	overGapDits ticks = 30
+
+	// Hand keys, bugs and farnsworth timing make the gap between two characters longer than 3
+	// dits: the vail-decoder benchmark gives a median of 4.2 dits for a hand key and a bug, and 11.6
+	// dits for farnsworth timing. With the fixed limit wordGapDits, 28 % of their gaps between two
+	// characters became a word gap, and a space inside a callsign makes it lost for the spot. The
+	// decoder therefore learns the gap between two characters of each signal, and the word limit
+	// is wordCharGapRatio times that gap, but at least wordGapDits. doc/architecture.md, section
+	// 7.2.
+	gapClassWindow    = 16  // gaps that end a character or a word, thus approximately 3 words
+	minGapClassCount  = 4   // less gaps give no useful percentile
+	charGapPercentile = 0.3 // see gapClasses.put
+	wordCharGapRatio  = 1.6 // the word limit as a multiple of the gap between two characters
 
 	// The unit estimate. The marks and the gaps get their own estimator, because the keying
 	// detector is not symmetric: it makes the marks longer and the gaps shorter. The recorded
@@ -178,6 +190,7 @@ type Decoder struct {
 	decodeTable        map[cwChar]rune
 	markUnits          *UnitEstimator
 	gapUnits           *UnitEstimator
+	gapClasses         *gapClasses
 
 	scope core.ScopeService
 }
@@ -198,6 +211,7 @@ func NewDecoder(sink CharacterSink, sampleRate int, hop int) *Decoder {
 	ditTime := result.wpmToDit(result.wpm)
 	result.markUnits = NewMarkUnitEstimator(ditTime)
 	result.gapUnits = NewUnitEstimator(ditTime)
+	result.gapClasses = newGapClasses()
 
 	return result
 }
@@ -241,6 +255,7 @@ func (d *Decoder) presetWPM(wpm int) {
 	ditTime := d.wpmToDit(d.wpm)
 	d.markUnits.Preset(ditTime)
 	d.gapUnits.Preset(ditTime)
+	d.gapClasses.reset()
 }
 
 func ditToWPM(dit time.Duration) float64 {
@@ -343,16 +358,61 @@ func (d *Decoder) onRisingEdge(offDuration ticks) {
 	}
 
 	unit := d.gapUnits.Put(offDuration)
-	switch {
-	case offDuration >= wordGapDits*unit:
-		d.decodeCurrentChar()
-		if !d.overEmitted {
-			// the gap itself is the word break, so it gives the position of the space
-			d.emit(' ', d.onStart-offDuration, d.onStart)
-		}
-	case offDuration >= charGapDits*unit:
-		d.decodeCurrentChar()
+	if offDuration < charGapDits*unit {
+		return
 	}
+	d.decodeCurrentChar()
+	if d.overEmitted {
+		// the gap between two overs is no gap of the keying
+		return
+	}
+	d.gapClasses.put(offDuration / unit)
+	if offDuration >= d.wordGap()*unit {
+		// the gap itself is the word break, so it gives the position of the space
+		d.emit(' ', d.onStart-offDuration, d.onStart)
+	}
+}
+
+func (d *Decoder) wordGap() ticks {
+	return d.gapClasses.wordGap
+}
+
+type gapClasses struct {
+	gaps    [gapClassWindow]ticks // in units of the gaps
+	scratch []ticks
+	next    int
+	count   int
+	wordGap ticks // in units of the gaps
+}
+
+func newGapClasses() *gapClasses {
+	result := &gapClasses{scratch: make([]ticks, 0, gapClassWindow)}
+	result.reset()
+	return result
+}
+
+func (c *gapClasses) reset() {
+	c.next = 0
+	c.count = 0
+	c.wordGap = wordGapDits
+}
+
+func (c *gapClasses) put(gap ticks) {
+	c.gaps[c.next] = gap
+	c.next = (c.next + 1) % len(c.gaps)
+	c.count = min(c.count+1, len(c.gaps))
+	if c.count < minGapClassCount {
+		return
+	}
+
+	// The gaps between two characters are the most gaps of a text, so a low percentile is inside
+	// their class. The longer gaps hold the word gaps and also the pauses of the operator, so a
+	// limit between two classes would follow the pauses: in a contest the word gaps are short, and
+	// the words of the exchange ran together.
+	c.scratch = append(c.scratch[:0], c.gaps[:c.count]...)
+	slices.Sort(c.scratch)
+	charGap := c.scratch[int(charGapPercentile*float64(len(c.scratch)-1))]
+	c.wordGap = max(wordGapDits, wordCharGapRatio*charGap)
 }
 
 func (d *Decoder) onFallingEdge(onDuration ticks) {
@@ -618,7 +678,7 @@ func (d *Decoder) scopeGapTiming(frameTime time.Time, offDuration ticks, dit tic
 			"off_duration": float64(offDuration),
 			"dit":          float64(dit),
 			"char_gap":     float64(charGapDits * dit),
-			"word_gap":     float64(wordGapDits * dit),
+			"word_gap":     float64(d.wordGap() * dit),
 			"state":        float64(state),
 		},
 	})

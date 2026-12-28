@@ -241,11 +241,11 @@ func TestJSONLinesWritesTheMarksOnlyWhenAsked(t *testing.T) {
 	var out strings.Builder
 	lines := newJSONLines(&out, 1000)
 	channel := core.Channel[float64]{ID: "1", Frequency: 7020000}
-	mark := pipeline.Mark{Start: 1000, End: 1060, MarkUnit: 60, GapUnit: 70}
+	mark := pipeline.Mark{Start: 1000, End: 1060, MarkUnit: 60, GapUnit: 70, WordGap: 350}
 
 	lines.ChannelMarkReceived(channel, mark)
 	lines.marks = true
 	lines.ChannelMarkReceived(channel, mark)
 
-	assert.Equal(t, `{"mark":1,"end":1.06,"frequency":7020000,"channel":"1","mark_unit":0.06,"gap_unit":0.07}`+"\n", out.String())
+	assert.Equal(t, `{"mark":1,"end":1.06,"frequency":7020000,"channel":"1","mark_unit":0.06,"gap_unit":0.07,"word_gap":0.35}`+"\n", out.String())
 }

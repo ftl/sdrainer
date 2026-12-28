@@ -38,6 +38,7 @@ type jsonMark struct {
 	Channel   string  `json:"channel"`
 	MarkUnit  float64 `json:"mark_unit"`
 	GapUnit   float64 `json:"gap_unit"`
+	WordGap   float64 `json:"word_gap"`
 }
 
 type jsonLines struct {
@@ -111,6 +112,7 @@ func (l *jsonLines) ChannelMarkReceived(channel core.Channel[float64], mark pipe
 		Channel:   string(channel.ID),
 		MarkUnit:  mark.MarkUnit / l.sampleRate,
 		GapUnit:   mark.GapUnit / l.sampleRate,
+		WordGap:   mark.WordGap / l.sampleRate,
 	})
 }
 
