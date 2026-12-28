@@ -586,6 +586,16 @@ func (p *Pipeline[S, F]) emitChannelCharacterReceived(channel core.Channel[F], c
 	p.callsigns.Process(channel, character)
 }
 
+type MarkListener[F dsp.Number] interface {
+	ChannelMarkReceived(core.Channel[F], Mark)
+}
+
+func (p *Pipeline[S, F]) emitChannelMarkReceived(channel core.Channel[F], mark Mark) {
+	notify.Emit(p.listeners, func(l MarkListener[F]) {
+		l.ChannelMarkReceived(channel, mark)
+	})
+}
+
 func (p *Pipeline[S, F]) emitReportedCallsignHeard(id core.ChannelID) {
 	p.tracker.CallsignHeard(id)
 }

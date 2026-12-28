@@ -10,6 +10,7 @@ import (
 
 	"github.com/ftl/sdrainer/core"
 	"github.com/ftl/sdrainer/cw"
+	"github.com/ftl/sdrainer/pipeline"
 )
 
 type jsonLine struct {
@@ -30,12 +31,22 @@ type jsonSpot struct {
 	SNR       float64 `json:"snr"`
 }
 
+type jsonMark struct {
+	Mark      float64 `json:"mark"` // the start of the mark, as seconds like time
+	End       float64 `json:"end"`
+	Frequency float64 `json:"frequency"`
+	Channel   string  `json:"channel"`
+	MarkUnit  float64 `json:"mark_unit"`
+	GapUnit   float64 `json:"gap_unit"`
+}
+
 type jsonLines struct {
 	mutex      sync.Mutex
 	encoder    *json.Encoder
 	sampleRate float64
 	open       map[core.ChannelID]*jsonLine
 	lastChar   map[core.ChannelID]float64
+	marks      bool
 }
 
 func newJSONLines(out io.Writer, sampleRate int) *jsonLines {
@@ -84,6 +95,22 @@ func (l *jsonLines) ChannelRunningCallsignDetected(channel core.Channel[float64]
 		Spot:      channel.Callsign.String(),
 		Quality:   string(channel.Quality),
 		SNR:       channel.SNR,
+	})
+}
+
+func (l *jsonLines) ChannelMarkReceived(channel core.Channel[float64], mark pipeline.Mark) {
+	if !l.marks {
+		return
+	}
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
+	l.encoder.Encode(jsonMark{
+		Mark:      float64(mark.Start) / l.sampleRate,
+		End:       float64(mark.End) / l.sampleRate,
+		Frequency: channel.Frequency,
+		Channel:   string(channel.ID),
+		MarkUnit:  mark.MarkUnit / l.sampleRate,
+		GapUnit:   mark.GapUnit / l.sampleRate,
 	})
 }
 

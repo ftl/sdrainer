@@ -20,6 +20,14 @@ const envelopeBins = 3
 // characters.
 type characterReporter[F dsp.Number] interface {
 	emitChannelCharacterReceived(core.Channel[F], rune, int64)
+	emitChannelMarkReceived(core.Channel[F], Mark)
+}
+
+type Mark struct { // one mark of the keying, as the demodulator decided it, for tools/markscore
+	Start    int64   `json:"start"` // offset in samples, like the offset of a character
+	End      int64   `json:"end"`
+	MarkUnit float64 `json:"mark_unit"` // in samples; the decoder takes a mark of 2 units or more as a dah
+	GapUnit  float64 `json:"gap_unit"`  // in samples; the decoder took the gap before this mark with this unit: 2 units or more end a character, 5 a word
 }
 
 type DecodeStage[S, F dsp.Number] struct {
@@ -68,6 +76,30 @@ type channelDecoder[S, F dsp.Number] struct {
 	base    int64
 	started bool
 	from    int64 // the first offset of the past frames that this decoder reads, see DecodeFrom
+
+	ticks     int64
+	marking   bool
+	markStart int64
+}
+
+func (d *channelDecoder[S, F]) tick(envelope S) {
+	d.envelope = envelope
+	state := d.demodulator.Tick(envelope)
+	switch {
+	case state && !d.marking:
+		d.markStart = d.ticks
+	case !state && d.marking:
+		// after the tick, so that the units hold this mark, as the decoder used them
+		markUnit, gapUnit := d.demodulator.Units()
+		d.reporter.emitChannelMarkReceived(d.channel, Mark{
+			Start:    d.base + d.markStart*d.hop,
+			End:      d.base + d.ticks*d.hop,
+			MarkUnit: markUnit * float64(d.hop),
+			GapUnit:  gapUnit * float64(d.hop),
+		})
+	}
+	d.marking = state
+	d.ticks++
 }
 
 // CharacterDecoded takes each character of the decoder of this channel and makes the event. The
@@ -217,13 +249,11 @@ func (d *DecodeStage[S, F]) Process(frame *SpectralFrame[S, F]) {
 		// finds no peak for it and it goes to IDLE, but that needs the idle timeout. Until then the
 		// channel would decode the bin at the edge of the spectrum.
 		if decoder.channel.State != core.ActiveChannel || !d.inSpectrum(decoder.channel.Frequency) {
-			decoder.envelope = 0
-			decoder.demodulator.Tick(0)
+			decoder.tick(0)
 			continue
 		}
 
-		decoder.envelope = envelopeOf(frame.Spectrum, decoder.bin)
-		decoder.demodulator.Tick(decoder.envelope)
+		decoder.tick(envelopeOf(frame.Spectrum, decoder.bin))
 	}
 	d.remember(frame)
 }
@@ -247,11 +277,11 @@ func (d *DecodeStage[S, F]) start(decoder *channelDecoder[S, F], offset int64) {
 			decoder.base = past.offset
 			first = false
 		}
-		decoder.envelope = 0
+		var envelope S
 		if d.inSpectrum(decoder.channel.Frequency) {
-			decoder.envelope = envelopeOf(past.spectrum, decoder.bin)
+			envelope = envelopeOf(past.spectrum, decoder.bin)
 		}
-		decoder.demodulator.Tick(decoder.envelope)
+		decoder.tick(envelope)
 	}
 }
 

@@ -20,6 +20,7 @@ var replayFlags = struct {
 	contest         string
 	realtime        bool
 	json            bool
+	marks           bool
 }{}
 
 var replayCmd = &cobra.Command{
@@ -39,6 +40,8 @@ func init() {
 	replayCmd.Flags().BoolVar(&replayFlags.realtime, "realtime", false, "give the samples with the timing of the recording, instead of as fast as possible")
 	replayCmd.Flags().BoolVar(&replayFlags.json, "json", false, "write one JSON line for each over of each channel to stdout, instead of the list of the channels at the end")
 
+	replayCmd.Flags().BoolVar(&replayFlags.marks, "marks", false, "with --json, also write one JSON line for each mark of the keying")
+
 	replayCmd.MarkFlagRequired("iq-filename")
 }
 
@@ -55,6 +58,7 @@ func runReplay(ctx context.Context, scope core.ScopeService, channelService repl
 		Contest:         replayFlags.contest,
 		Realtime:        replayFlags.realtime,
 		JSONLines:       jsonLines,
+		Marks:           replayFlags.marks,
 	}, scope, channelService, spotter, recorder)
 	if err != nil {
 		fatalTermination(err)

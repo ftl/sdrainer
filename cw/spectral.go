@@ -194,6 +194,10 @@ func (d *SpectralDemodulator[M]) SpaceLevel() float64 {
 	return d.spaceLevel
 }
 
+func (d *SpectralDemodulator[M]) Units() (mark, gap float64) {
+	return float64(d.decoder.markUnits.Get()), float64(d.decoder.gapUnits.Get())
+}
+
 // Tick puts the next value of the signal envelope into the demodulator and returns the state of
 // the keying. The demodulator finds its own decision level, so the caller needs no threshold.
 func (d *SpectralDemodulator[M]) Tick(value M) bool {

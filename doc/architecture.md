@@ -1815,6 +1815,22 @@ It also writes one line for each callsign that the pipeline spots:
 
 A spot line has no `text` field, so `iqscore.py` ignores it.
 
+With `--json --marks`, it also writes one line for each mark of the keying, at
+the falling edge of the mark (`pipeline.Mark`):
+
+| Field | Value |
+|---|---|
+| `mark` | the start of the mark, in seconds |
+| `end` | the end of the mark, in seconds |
+| `frequency` | the frequency of the channel, in Hz |
+| `channel` | the ID of the channel |
+| `mark_unit` | the unit of the marks of the decoder after this mark, in seconds |
+| `gap_unit` | the unit of the gaps of the decoder, with which it took the gap before this mark, in seconds |
+
+With the two units, a tool can repeat the decisions of `cw.Decoder`: a mark of 2
+units or more is a dah, a gap of 2 units or more ends a character, and a gap of
+5 units or more ends a word.
+
 This is the format that `tools/iqscore.py` of
 [vail-decoder](https://github.com/TheRealKamisama/vail-decoder) reads, so its
 synthetic I/Q test bands can measure SDRainer. `tools/iqgen.py --float` writes
@@ -1827,9 +1843,10 @@ those bands as WAV files, and `replay` reads them (section 2.5).
 2. It generates the 6 bands of the suite at 96 kHz, one time. This takes
    approximately 35 s.
 3. It builds SDRainer.
-4. It replays each band with `--json` and scores the lines with `iqscore.py`.
-   The center frequency of a band comes from its file name.
+4. It replays each band with `--json --marks` and scores the lines with
+   `iqscore.py`. The center frequency of a band comes from its file name.
 5. It scores the spots with `tools/spotscore`.
+6. It scores the marks with `tools/markscore`.
 
 The target needs git, python3 and numpy. The scores go to stdout,
 `${VAIL_DIR}/report.json` holds the full report, and `${VAIL_DIR}/lines` holds
@@ -1852,6 +1869,65 @@ station within 100 Hz (`-tol`). The score gives:
   (the callsign is in the band, but not near the spot), or busted (the callsign
   is not in the band). For a busted spot, the score also tells if it had the
   quality `V` or `Q`.
+
+`tools/markscore` compares the marks with the true key-down intervals of each
+transmission. It tells if an error comes from the keying decision of
+`cw.SpectralDemodulator` or from the timing decisions of `cw.Decoder`. For each
+transmission, it takes the channel within 100 Hz (`-tol`) that has the most
+marks in the time of the transmission. Then it compares by overlap:
+
+- Keying: a true mark is missed (no decoded mark), split (more than one), or
+  merged (one decoded mark covers more than one true mark). A decoded mark
+  without a true mark is spurious.
+- Timing: for each pair of one true and one decoded mark, the kind is wrong if
+  the decoded length is on the other side of the dit/dah limit of the decoder.
+  The true kind comes from the true length and a true unit (the 20th percentile
+  of the true lengths of the transmission). For a gap between two such marks,
+  the class (element, character, word) is wrong if it is not the true class.
+
+The score uses only the stations at 0 dB or more (`-snr`), and it gives the rates
+for each impairment of the generator and for three speed ranges.
+
+#### The result: where the errors come from
+
+The first measurement (2026-12-28), stations at 0 dB or more. The rates are in %
+of the marks; "kind" is in % of the matched marks, and "gap class" in % of the
+gaps between matched marks. "Alone" means without the other impairments of the
+table (close, qsb, rayleigh, edge); "plain" means without all four:
+
+| Group | Marks | Missed | Split | Merged | Spurious | Kind | Gap class |
+|---|---|---|---|---|---|---|---|
+| all | 34185 | 3.9 | 1.1 | 8.4 | 4.1 | 3.7 | 5.0 |
+| plain keyer | 10384 | 1.0 | 0.1 | 0.0 | 0.1 | 0.8 | 0.7 |
+| plain bug | 2334 | 0.9 | 0.1 | 0.1 | 0.4 | 1.1 | 5.8 |
+| plain hand | 2196 | 1.4 | 0.2 | 0.8 | 0.1 | 3.5 | 6.5 |
+| plain farnsworth | 944 | 1.2 | 0.1 | 0.0 | 1.3 | 0.5 | 22.2 |
+| close alone | 4155 | 4.7 | 1.4 | 28.8 | 6.5 | 9.8 | 5.2 |
+| rayleigh alone | 1973 | 8.1 | 0.6 | 0.8 | 1.4 | 3.6 | 7.6 |
+| qsb alone | 2704 | 0.8 | 1.1 | 5.1 | 6.5 | 1.8 | 5.6 |
+| edge alone | 1591 | 0.9 | 0.0 | 0.0 | 0.0 | 1.2 | 2.0 |
+
+The "alone" and "plain" rows come from a one-off variant of the tool, not from
+`make benchmark-vail`.
+
+- **A close station is the largest cause.** 29 % of the marks merge, and the
+  rate stays at 25 % for stations at 10 dB or more. Most neighbours are 20 to
+  130 Hz away, thus inside the envelope of 3 bins (141 Hz) or next to it. The
+  neighbour fills the gaps. This is a problem of the frequency selectivity, not
+  of the levels.
+- **Rayleigh fading loses marks.** 8 % are missed, and 10 % at 10 dB or more,
+  with almost no merged or spurious marks. That agrees with a level of the marks
+  that falls too slowly (`markDecayTime` 750 ms): a mark in a fade stays under
+  the limit. This is not confirmed by a direct test yet.
+- **Slow fading (qsb) gives extra marks.** 6.5 % spurious and 5 % merged. The
+  probable cause is a limit that is too near the noise while the signal is weak.
+  This is also not confirmed yet.
+- **Without these impairments, the keying decision is almost perfect** (plain
+  keyer: 1 % missed, nothing else). The rest is timing: hand keys and bugs get
+  6 to 7 % of the gaps wrong, and farnsworth 22 %, against 0.7 % for a keyer.
+
+The median start of a matched mark is 1 to 2 ms before the true start, and the
+median end 3 to 4 ms after the true end.
 
 ## 9. The components: the outputs
 

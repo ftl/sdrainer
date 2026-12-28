@@ -38,6 +38,7 @@ type Options struct {
 	Realtime bool
 
 	JSONLines io.Writer // one line for each over of each channel, instead of the list of the channels at the end
+	Marks     bool      // also one JSON line for each mark of the keying, see tools/markscore
 }
 
 func config(options Options) pipeline.Config[float64] {
@@ -66,6 +67,7 @@ func Run(ctx context.Context, options Options, scope core.ScopeService, channelS
 
 	if options.JSONLines != nil {
 		lines := newJSONLines(options.JSONLines, options.SampleRate)
+		lines.marks = options.Marks
 		p.Notify(lines)
 		err = run(ctx, p, reader, options)
 		lines.close()

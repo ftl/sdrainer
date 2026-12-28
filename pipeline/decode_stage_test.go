@@ -33,6 +33,11 @@ type recordingCharacterReporter struct {
 	channels   []core.Channel[float64]
 	characters []rune
 	offsets    []int64
+	marks      []Mark
+}
+
+func (r *recordingCharacterReporter) emitChannelMarkReceived(_ core.Channel[float64], mark Mark) {
+	r.marks = append(r.marks, mark)
 }
 
 func (r *recordingCharacterReporter) emitChannelCharacterReceived(channel core.Channel[float64], character rune, offset int64) {
@@ -264,6 +269,23 @@ func TestDecodeStageGivesTheTextAndThePositionOfASignal(t *testing.T) {
 
 	assert.InDelta(t, wpm, reporter.channels[len(reporter.channels)-1].WPM, 4,
 		"the channel of the event must carry the speed of the signal")
+}
+
+func TestDecodeStageGivesEachMarkWithTheUnitsOfTheDecoder(t *testing.T) {
+	const wpm = 30
+	ditSamples := 1.2 * decodeSampleRate / wpm
+	reporter := decodeSignalText(t, wpm, "paris", 4, 12000)
+
+	require.Greater(t, len(reporter.marks), 20)
+	// the first marks come before the estimate of the unit follows the signal
+	for _, mark := range reporter.marks[len(reporter.marks)/2:] {
+		length := float64(mark.End - mark.Start)
+		assert.Equal(t, length > 2*ditSamples, length >= 2*mark.MarkUnit, "the units must give the decision of the decoder")
+		assert.InDelta(t, ditSamples, mark.GapUnit, 0.3*ditSamples)
+	}
+	for i := 1; i < len(reporter.marks); i++ {
+		assert.Greater(t, reporter.marks[i].Start, reporter.marks[i-1].End)
+	}
 }
 
 func TestDecodeStagePutsTheSpeedAndThePositionIntoTheEvent(t *testing.T) {
