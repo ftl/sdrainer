@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ftl/hamradio/callsign"
 	"github.com/ftl/hamradio/dxcc"
 	"github.com/spf13/cobra"
 
@@ -94,6 +95,8 @@ func runPipeline[F dsp.Number](f func(context.Context, core.ScopeService, core.C
 			}()
 		}
 
+		prefixes = dxccPrefixes()
+		callsignParser = newCallsignParser(prefixes)
 		ignored := ignoreList()
 
 		grpcServer, scopeService, channelService, err := setupService[F](ignored)
@@ -135,22 +138,43 @@ func runPipeline[F dsp.Number](f func(context.Context, core.ScopeService, core.C
 }
 
 func ignoreList() core.IgnoreList {
-	result, err := core.ParseIgnoreList(rootFlags.ignore, rootFlags.ignoreDXCC, dxccPrefixes())
+	var entityFinder core.EntityFinder
+	if prefixes != nil {
+		entityFinder = callsign.NewParser(prefixes)
+	}
+	result, err := core.ParseIgnoreList(rootFlags.ignore, rootFlags.ignoreDXCC, entityFinder, callsignParser)
 	if err != nil {
 		fatalTermination(err)
 	}
 	return result
 }
 
+// prefixes are the DXCC prefixes of cty.dat, loaded one time by the run of a command. They are nil
+// when the load failed and no entity is ignored.
+var prefixes *dxcc.Prefixes
+
+// dxccPrefixes loads the DXCC prefixes for --ignore-dxcc and for the check of each spot, see
+// pipeline.Config.Prefixes. Without them a spot is still better than no spot, so only
+// --ignore-dxcc needs them.
 func dxccPrefixes() *dxcc.Prefixes {
-	if len(rootFlags.ignoreDXCC) == 0 {
-		return nil
-	}
 	result, _, err := dxcc.DefaultPrefixes(true)
-	if err != nil {
+	if err == nil {
+		return result
+	}
+	if len(rootFlags.ignoreDXCC) > 0 {
 		fatalTermination(fmt.Errorf("cannot load the DXCC prefixes: %w", err))
 	}
-	return result
+	fmt.Fprintf(os.Stderr, "cannot load the DXCC prefixes, the spots have no check of their DXCC: %v\n", err)
+	return nil
+}
+
+var callsignParser core.CallsignParser
+
+func newCallsignParser(prefixes *dxcc.Prefixes) core.CallsignParser {
+	if prefixes == nil {
+		return core.CallsignParserFunc(callsign.Parse)
+	}
+	return callsign.NewParser(prefixes)
 }
 
 func setupService[F dsp.Number](ignored core.IgnoreList) (grpcServer *scope.ScopeServer[F], scopeService core.ScopeService, channelService core.ChannelService[F], err error) {

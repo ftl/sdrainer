@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ftl/hamradio/callsign"
+	"github.com/ftl/hamradio/dxcc"
 
 	"github.com/ftl/sdrainer/core"
 	"github.com/ftl/sdrainer/dsp"
@@ -52,6 +53,12 @@ type Config[F dsp.Number] struct {
 	// example "cwt" in "cq cwt test dl1abc". It is empty when no contest is running. See
 	// CallsignStage.contest.
 	Contest string
+
+	// Prefixes are the DXCC prefixes of cty.dat, for the rule of the three characters before the
+	// number. The CallsignParser rejects a callsign without a DXCC. See CallsignStage.prefixes.
+	Prefixes *dxcc.Prefixes
+
+	CallsignParser core.CallsignParser // nil means the default parser of the callsign package
 
 	// The limits of the CW discrimination, section 4.3 of the research document.
 	MinDutyCycle       float64 // below this a candidate is noise
@@ -453,7 +460,7 @@ func New[S, F dsp.Number](config Config[F], scopeService core.ScopeService) *Pip
 		decodePastFrames(config, derived),
 		result,
 	)
-	result.callsigns = NewCallsignStage[F](result, config.Contest)
+	result.callsigns = NewCallsignStage[F](result, config.Contest, config.Prefixes, config.CallsignParser)
 	result.qualities = newSpotQualities[F]()
 	result.tracker = NewTrackerStage[S, F](TrackerConfig[F]{
 		FrameInterval:       derived.FrameInterval,

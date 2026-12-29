@@ -119,7 +119,7 @@ func TestProcessDecodesTheStreamOfTheTCIDevice(t *testing.T) {
 		Seed:            1,
 		Signals: []generator.CWSignal[float64]{
 			{
-				Frequency: float64(testCenter + testOffset), Text: "cq a1bc a1bc test", WPM: 30,
+				Frequency: float64(testCenter + testOffset), Text: "cq a2bc a2bc test", WPM: 30,
 				Amplitude: 1.0, RiseTime: 5 * time.Millisecond,
 			},
 		},
@@ -134,11 +134,11 @@ func TestProcessDecodesTheStreamOfTheTCIDevice(t *testing.T) {
 
 	text, found := service.textNear(testCenter+testOffset, 100)
 	require.Truef(t, found, "the stream must give a channel at %d Hz", testCenter+testOffset)
-	assert.Contains(t, text, "a1bc", "the text of the signal")
+	assert.Contains(t, text, "a2bc", "the text of the signal")
 	// the pipeline spots a callsign again when that callsign becomes valid
 	require.NotEmpty(t, service.spots, "the running station of the stream")
 	for i, spot := range service.spots {
-		assert.Equalf(t, "A1BC", spot, "the spot %d must name the running station", i)
+		assert.Equalf(t, "A2BC", spot, "the spot %d must name the running station", i)
 	}
 }
 

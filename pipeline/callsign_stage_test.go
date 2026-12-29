@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"sync"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ftl/hamradio/callsign"
+	"github.com/ftl/hamradio/dxcc"
 	"github.com/ftl/sdrainer/core"
 	"github.com/ftl/sdrainer/pipeline/generator"
 	"github.com/stretchr/testify/assert"
@@ -37,9 +39,18 @@ func runCallsignStage(text string, contest ...string) []callsign.Callsign {
 	if len(contest) > 0 {
 		word = contest[0]
 	}
+	return runCallsignStageWithPrefixes(nil, text, word)
+}
 
+var testCallsignParser = core.CallsignParserFunc(callsign.Parse)
+
+func runCallsignStageWithPrefixes(prefixes *dxcc.Prefixes, text string, contest string) []callsign.Callsign {
 	collector := &callsignCollector{}
-	stage := NewCallsignStage[float64](collector, word)
+	var parser core.CallsignParser
+	if prefixes != nil {
+		parser = callsign.NewParser(prefixes)
+	}
+	stage := NewCallsignStage[float64](collector, contest, prefixes, parser)
 	channel := core.Channel[float64]{ID: testCallsignChannel, Frequency: 7028000, WPM: 25, SNR: 18}
 	stage.ChannelCreated(channel)
 
@@ -57,26 +68,26 @@ func TestCallsignStageFindsTheRunningStation(t *testing.T) {
 		name string
 		text string
 	}{
-		{name: "one call", text: "cq a1bc a1bc test "},
-		{name: "cq with one callsign", text: "cq a1bc test cq a1bc test "},
-		{name: "callsign before test", text: "a1bc test a1bc test "},
-		{name: "callsign after test", text: "test a1bc test a1bc "},
-		{name: "two callsigns before test", text: "a1bc a1bc test a1bc a1bc test "},
-		{name: "asking for the frequency", text: "qrl? a1bc qrl? a1bc "},
-		{name: "cq with de", text: "cq cq de a1bc a1bc k cq cq de a1bc a1bc k "},
-		{name: "finishing a qso", text: "tu a1bc test tu a1bc test "},
-		{name: "test before the callsign", text: "test a1bc test a1bc "},
-		{name: "cq de", text: "cq de a1bc cq de a1bc "},
-		{name: "cq dx", text: "cq dx a1bc cq dx a1bc "},
-		{name: "cq dx de", text: "cq dx de a1bc cq dx de a1bc "},
-		{name: "cq dx with the callsign in pieces", text: "cq dx a 1 b c cq dx a 1 b c "},
-		{name: "cq pota", text: "cq pota de a1bc a1bc k "},
-		{name: "cq sota twice", text: "cq sota cq sota de a1bc a1bc k "},
-		{name: "cq wwff", text: "cq wwff de a1bc a1bc k "},
-		{name: "qrz", text: "qrz de a1bc qrz de a1bc "},
-		{name: "qrz pota", text: "qrz pota de a1bc qrz pota de a1bc "},
-		{name: "qrz?", text: "qrz? a1bc qrz? a1bc "},
-		{name: "de in pieces", text: "cq cq d e a1bc a1bc k "},
+		{name: "one call", text: "cq a2bc a2bc test "},
+		{name: "cq with one callsign", text: "cq a2bc test cq a2bc test "},
+		{name: "callsign before test", text: "a2bc test a2bc test "},
+		{name: "callsign after test", text: "test a2bc test a2bc "},
+		{name: "two callsigns before test", text: "a2bc a2bc test a2bc a2bc test "},
+		{name: "asking for the frequency", text: "qrl? a2bc qrl? a2bc "},
+		{name: "cq with de", text: "cq cq de a2bc a2bc k cq cq de a2bc a2bc k "},
+		{name: "finishing a qso", text: "tu a2bc test tu a2bc test "},
+		{name: "test before the callsign", text: "test a2bc test a2bc "},
+		{name: "cq de", text: "cq de a2bc cq de a2bc "},
+		{name: "cq dx", text: "cq dx a2bc cq dx a2bc "},
+		{name: "cq dx de", text: "cq dx de a2bc cq dx de a2bc "},
+		{name: "cq dx with the callsign in pieces", text: "cq dx a 2 b c cq dx a 2 b c "},
+		{name: "cq pota", text: "cq pota de a2bc a2bc k "},
+		{name: "cq sota twice", text: "cq sota cq sota de a2bc a2bc k "},
+		{name: "cq wwff", text: "cq wwff de a2bc a2bc k "},
+		{name: "qrz", text: "qrz de a2bc qrz de a2bc "},
+		{name: "qrz pota", text: "qrz pota de a2bc qrz pota de a2bc "},
+		{name: "qrz?", text: "qrz? a2bc qrz? a2bc "},
+		{name: "de in pieces", text: "cq cq d e a2bc a2bc k "},
 	}
 
 	for _, tc := range tt {
@@ -84,7 +95,7 @@ func TestCallsignStageFindsTheRunningStation(t *testing.T) {
 			detected := runCallsignStage(tc.text)
 
 			require.NotEmptyf(t, detected, "%q must give the callsign of the running station", tc.text)
-			assert.Equal(t, "A1BC", detected[len(detected)-1].String())
+			assert.Equal(t, "A2BC", detected[len(detected)-1].String())
 		})
 	}
 }
@@ -116,8 +127,8 @@ func TestCallsignStageIgnoresTheAnsweringStation(t *testing.T) {
 // on one channel: the two calls of the running station, the answer, the two reports and the
 // confirmation.
 func TestCallsignStageTakesTheRunningStationOfAWholeQSO(t *testing.T) {
-	const qso = "cq a1bc a1bc test " +
-		"cq a1bc a1bc test " +
+	const qso = "cq a2bc a2bc test " +
+		"cq a2bc a2bc test " +
 		"dl0xy " +
 		"dl0xy 599 123 " +
 		"r 599 001 " +
@@ -129,7 +140,7 @@ func TestCallsignStageTakesTheRunningStationOfAWholeQSO(t *testing.T) {
 	// is not the count of the stations. Each report must name the running station.
 	require.NotEmpty(t, detected)
 	for i, found := range detected {
-		assert.Equalf(t, "A1BC", found.String(), "the report %d must name the running station", i)
+		assert.Equalf(t, "A2BC", found.String(), "the report %d must name the running station", i)
 	}
 }
 
@@ -138,17 +149,17 @@ func TestCallsignStageTakesTheRunningStationOfAWholeQSO(t *testing.T) {
 // new spot with the tag V.
 func TestCallsignStageReportsACallsignAgainWhenItBecomesValid(t *testing.T) {
 	// each call gives 2 hits, so the second call reaches validCallsignHits
-	detected := runCallsignStage("cq a1bc a1bc test cq a1bc a1bc test ")
+	detected := runCallsignStage("cq a2bc a2bc test cq a2bc a2bc test ")
 
 	require.Len(t, detected, 2, "one report at the first hits and one at the valid hits")
-	assert.Equal(t, "A1BC", detected[0].String())
-	assert.Equal(t, "A1BC", detected[1].String())
+	assert.Equal(t, "A2BC", detected[0].String())
+	assert.Equal(t, "A2BC", detected[1].String())
 }
 
 // TestCallsignStageReportsAValidCallsignOnlyOneTime is the other half: each further hit of a
 // callsign that is already valid gives no new spot.
 func TestCallsignStageReportsAValidCallsignOnlyOneTime(t *testing.T) {
-	detected := runCallsignStage("cq a1bc a1bc test cq a1bc a1bc test cq a1bc a1bc test cq a1bc a1bc test ")
+	detected := runCallsignStage("cq a2bc a2bc test cq a2bc a2bc test cq a2bc a2bc test cq a2bc a2bc test ")
 
 	assert.Len(t, detected, 2, "the reports stop when the callsign is valid")
 }
@@ -156,30 +167,30 @@ func TestCallsignStageReportsAValidCallsignOnlyOneTime(t *testing.T) {
 // TestCallsignStageNeedsMoreThanOneHit checks that a single hit is not sufficient. The decoder makes
 // wrong characters, and a wrong word can be a valid callsign.
 func TestCallsignStageNeedsMoreThanOneHit(t *testing.T) {
-	assert.Empty(t, runCallsignStage("qrl? a1bc "), "one hit must give no callsign")
-	assert.NotEmpty(t, runCallsignStage("qrl? a1bc qrl? a1bc "), "two hits must give the callsign")
+	assert.Empty(t, runCallsignStage("qrl? a2bc "), "one hit must give no callsign")
+	assert.NotEmpty(t, runCallsignStage("qrl? a2bc qrl? a2bc "), "two hits must give the callsign")
 }
 
 // TestCallsignStageCorrectsAWrongCallsign shows what happens when the decoder gives a wrong
 // callsign first: the stage reports the wrong one, and it reports the correct one as soon as the
 // correct one has more hits.
 func TestCallsignStageCorrectsAWrongCallsign(t *testing.T) {
-	detected := runCallsignStage("cq a1bd a1bd test cq a1bc a1bc test cq a1bc a1bc test ")
+	detected := runCallsignStage("cq a2bd a2bd test cq a2bc a2bc test cq a2bc a2bc test ")
 
 	require.Len(t, detected, 2, "the stage must report the wrong callsign and then the correct one")
-	assert.Equal(t, "A1BD", detected[0].String())
-	assert.Equal(t, "A1BC", detected[1].String())
+	assert.Equal(t, "A2BD", detected[0].String())
+	assert.Equal(t, "A2BC", detected[1].String())
 }
 
 // TestCallsignStageForgetsAChannelThatIsGone checks that the state of a channel goes away with the
 // channel. A later channel with the same ID must begin without the hits of the channel before it.
 func TestCallsignStageForgetsAChannelThatIsGone(t *testing.T) {
 	collector := &callsignCollector{}
-	stage := NewCallsignStage[float64](collector, "")
+	stage := NewCallsignStage[float64](collector, "", nil, nil)
 	channel := core.Channel[float64]{ID: testCallsignChannel, Frequency: 7028000}
 
 	stage.ChannelCreated(channel)
-	for _, character := range "cq a1bc " {
+	for _, character := range "cq a2bc " {
 		stage.Process(channel, character)
 	}
 	stage.ChannelDestroyed(channel)
@@ -187,7 +198,7 @@ func TestCallsignStageForgetsAChannelThatIsGone(t *testing.T) {
 	assert.Equal(t, callsign.NoCallsign, stage.CallsignOf(channel.ID), "the channel is gone")
 
 	stage.ChannelCreated(channel)
-	for _, character := range "cq a1bc " {
+	for _, character := range "cq a2bc " {
 		stage.Process(channel, character)
 	}
 
@@ -275,19 +286,19 @@ func runRunningStation(t *testing.T, seconds int, signals []generator.CWSignal[f
 func TestPipelineSpotsARunningStation(t *testing.T) {
 	listener := runRunningStation(t, 24, []generator.CWSignal[float64]{
 		{
-			Frequency: qsoCenter, Text: "cq a1bc a1bc test", WPM: 30, Amplitude: 1.0,
+			Frequency: qsoCenter, Text: "cq a2bc a2bc test", WPM: 30, Amplitude: 1.0,
 			RiseTime: 5 * time.Millisecond,
 		},
 	})
 
 	detected, spots, text := listener.result()
 	require.NotEmptyf(t, detected, "the pipeline must find the running station, text %q", text)
-	assert.Equal(t, "A1BC", detected[0].Callsign.String())
+	assert.Equal(t, "A2BC", detected[0].Callsign.String())
 	assert.InDelta(t, qsoCenter, detected[0].Frequency, 30, "the frequency of the spot")
 	assert.InDelta(t, 30, detected[0].WPM, 4, "the speed of the spot")
 
 	require.NotEmpty(t, spots, "the pipeline must make a spot")
-	assert.Contains(t, spots[0], "A1BC 7028000 CW ", "the spot holds the callsign, the frequency and the speed")
+	assert.Contains(t, spots[0], "A2BC 7028000 CW ", "the spot holds the callsign, the frequency and the speed")
 }
 
 // TestPipelineSpotsOnlyTheRunningStationOfAQSO puts the two stations of a QSO on one frequency, as
@@ -302,7 +313,7 @@ func TestPipelineSpotsOnlyTheRunningStationOfAQSO(t *testing.T) {
 
 	listener := runRunningStation(t, 40, []generator.CWSignal[float64]{
 		{
-			Frequency: qsoCenter, Text: "cq a1bc test", WPM: 30, Amplitude: 1.0,
+			Frequency: qsoCenter, Text: "cq a2bc test", WPM: 30, Amplitude: 1.0,
 			RiseTime: 5 * time.Millisecond, TurnPeriod: 2 * turn,
 		},
 		{
@@ -314,21 +325,21 @@ func TestPipelineSpotsOnlyTheRunningStationOfAQSO(t *testing.T) {
 	detected, spots, text := listener.result()
 	require.NotEmptyf(t, detected, "the pipeline must find the running station, text %q", text)
 	for _, channel := range detected {
-		assert.Equalf(t, "A1BC", channel.Callsign.String(), "only the running station, text %q", text)
+		assert.Equalf(t, "A2BC", channel.Callsign.String(), "only the running station, text %q", text)
 	}
 	require.NotEmpty(t, spots, "the running station must give a spot")
 	for _, spot := range spots {
-		assert.Containsf(t, spot, "A1BC", "only the running station gives a spot, text %q", text)
+		assert.Containsf(t, spot, "A2BC", "only the running station gives a spot, text %q", text)
 	}
 }
 
 // TestCallsignStageTakesTheRunningStationAgainstAnAnswerWithDe covers the answer of a QSO: it names
 // the running station, then "de", then its own callsign. Only the running station may get a hit.
 func TestCallsignStageTakesTheRunningStationAgainstAnAnswerWithDe(t *testing.T) {
-	detected := runCallsignStage("cq a1bc test a1bc de dl0xy cq a1bc test ")
+	detected := runCallsignStage("cq a2bc test a2bc de dl0xy cq a2bc test ")
 
 	require.NotEmpty(t, detected)
-	assert.Equal(t, "A1BC", detected[len(detected)-1].String())
+	assert.Equal(t, "A2BC", detected[len(detected)-1].String())
 	for _, found := range detected {
 		assert.NotEqual(t, "DL0XY", found.String(), "the station that answers must get no hit")
 	}
@@ -342,10 +353,10 @@ func TestCallsignStageIgnoresTheDeOfAnOver(t *testing.T) {
 		name string
 		text string
 	}{
-		{name: "the beginning of an over", text: "a1bc de dl0xy tu fer info a1bc de dl0xy tu fer info "},
-		{name: "the end of an over", text: "btu a1bc de dl0xy k btu a1bc de dl0xy k "},
-		{name: "a whole over", text: "a1bc de dl0xy tu fer info btu a1bc de dl0xy k "},
-		{name: "the callsign before de in pieces", text: "a 1 b c de dl0xy a 1 b c de dl0xy "},
+		{name: "the beginning of an over", text: "a2bc de dl0xy tu fer info a2bc de dl0xy tu fer info "},
+		{name: "the end of an over", text: "btu a2bc de dl0xy k btu a2bc de dl0xy k "},
+		{name: "a whole over", text: "a2bc de dl0xy tu fer info btu a2bc de dl0xy k "},
+		{name: "the callsign before de in pieces", text: "a 2 b c de dl0xy a 2 b c de dl0xy "},
 	}
 
 	for _, tc := range tt {
@@ -362,10 +373,10 @@ func TestCallsignStageTakesTheDeOfACall(t *testing.T) {
 		name string
 		text string
 	}{
-		{name: "cq de", text: "cq de a1bc cq de a1bc "},
-		{name: "cq dx de", text: "cq dx de a1bc cq dx de a1bc "},
-		{name: "cq cq de", text: "cq cq de a1bc cq cq de a1bc "},
-		{name: "test de", text: "test de a1bc test de a1bc "},
+		{name: "cq de", text: "cq de a2bc cq de a2bc "},
+		{name: "cq dx de", text: "cq dx de a2bc cq dx de a2bc "},
+		{name: "cq cq de", text: "cq cq de a2bc cq cq de a2bc "},
+		{name: "test de", text: "test de a2bc test de a2bc "},
 	}
 
 	for _, tc := range tt {
@@ -373,7 +384,7 @@ func TestCallsignStageTakesTheDeOfACall(t *testing.T) {
 			detected := runCallsignStage(tc.text)
 
 			require.NotEmptyf(t, detected, "%q must give the callsign of the running station", tc.text)
-			assert.Equal(t, "A1BC", detected[len(detected)-1].String())
+			assert.Equal(t, "A2BC", detected[len(detected)-1].String())
 		})
 	}
 }
@@ -387,7 +398,7 @@ func TestCallsignStageIgnoresADeWithoutAKeyword(t *testing.T) {
 	}{
 		{name: "de alone", text: "de dl0xy de dl0xy "},
 		{name: "de at the beginning of an over", text: "de dl0xy tu fer info de dl0xy k "},
-		{name: "a callsign before de", text: "a1bc de dl0xy a1bc de dl0xy "},
+		{name: "a callsign before de", text: "a2bc de dl0xy a2bc de dl0xy "},
 		{name: "a word that is no keyword before de", text: "info de dl0xy info de dl0xy "},
 	}
 
@@ -399,19 +410,19 @@ func TestCallsignStageIgnoresADeWithoutAKeyword(t *testing.T) {
 }
 
 // TestCallsignStageTakesARepeatedCallsign covers the call that holds no word behind the callsign:
-// "cq a1bc a1bc" is complete, and the pattern of a keyword on each side never closes. The
+// "cq a2bc a2bc" is complete, and the pattern of a keyword on each side never closes. The
 // repetition is the second hit, so the stage gives the spot at the moment of the second callsign.
 func TestCallsignStageTakesARepeatedCallsign(t *testing.T) {
 	tt := []struct {
 		name string
 		text string
 	}{
-		{name: "cq with two callsigns", text: "cq a1bc a1bc "},
-		{name: "test with two callsigns", text: "test a1bc a1bc "},
-		{name: "cq with three callsigns", text: "cq a1bc a1bc a1bc "},
-		{name: "cq cq with two callsigns", text: "cq cq a1bc a1bc "},
-		{name: "cq dx with two callsigns", text: "cq dx a1bc a1bc "},
-		{name: "cq de with two callsigns", text: "cq de a1bc a1bc "},
+		{name: "cq with two callsigns", text: "cq a2bc a2bc "},
+		{name: "test with two callsigns", text: "test a2bc a2bc "},
+		{name: "cq with three callsigns", text: "cq a2bc a2bc a2bc "},
+		{name: "cq cq with two callsigns", text: "cq cq a2bc a2bc "},
+		{name: "cq dx with two callsigns", text: "cq dx a2bc a2bc "},
+		{name: "cq de with two callsigns", text: "cq de a2bc a2bc "},
 	}
 
 	for _, tc := range tt {
@@ -419,7 +430,7 @@ func TestCallsignStageTakesARepeatedCallsign(t *testing.T) {
 			detected := runCallsignStage(tc.text)
 
 			require.NotEmptyf(t, detected, "%q must give the callsign of the running station", tc.text)
-			assert.Equal(t, "A1BC", detected[len(detected)-1].String())
+			assert.Equal(t, "A2BC", detected[len(detected)-1].String())
 		})
 	}
 }
@@ -432,7 +443,7 @@ func TestCallsignStageTakesNoRepetitionWithoutAKeyword(t *testing.T) {
 		text string
 	}{
 		{name: "the answer of a pileup", text: "dl0xy dl0xy dl0xy dl0xy "},
-		{name: "a callsign before the repetition", text: "a1bc dl0xy dl0xy a1bc dl0xy dl0xy "},
+		{name: "a callsign before the repetition", text: "a2bc dl0xy dl0xy a2bc dl0xy dl0xy "},
 	}
 
 	for _, tc := range tt {
@@ -449,9 +460,9 @@ func TestCallsignStageTakesARepeatedCallsignBehindUnreadableWords(t *testing.T) 
 		name string
 		text string
 	}{
-		{name: "a broken cq", text: "cq cq cme de a1bc a1bc cq cq cme de a1bc a1bc "},
-		{name: "two broken words", text: "cq de a1üeeu i a1bc a1bc cq de a1üeeu i a1bc a1bc "},
-		{name: "an unreadable character", text: "cq �e a1bc a1bc cq �e a1bc a1bc "},
+		{name: "a broken cq", text: "cq cq cme de a2bc a2bc cq cq cme de a2bc a2bc "},
+		{name: "two broken words", text: "cq de a1üeeu i a2bc a2bc cq de a1üeeu i a2bc a2bc "},
+		{name: "an unreadable character", text: "cq �e a2bc a2bc cq �e a2bc a2bc "},
 	}
 
 	for _, tc := range tt {
@@ -459,14 +470,14 @@ func TestCallsignStageTakesARepeatedCallsignBehindUnreadableWords(t *testing.T) 
 			detected := runCallsignStage(tc.text)
 
 			require.NotEmptyf(t, detected, "%q must give the callsign of the running station", tc.text)
-			assert.Equal(t, "A1BC", detected[len(detected)-1].String())
+			assert.Equal(t, "A2BC", detected[len(detected)-1].String())
 		})
 	}
 }
 
 func TestCallsignStageTakesNoRepetitionBehindAnotherCallsign(t *testing.T) {
-	// the answer of DL0XY follows the call of A1BC without the end of an over between them
-	assert.Empty(t, runCallsignStage("cq de a1bc k dl0xy dl0xy "))
+	// the answer of DL0XY follows the call of A2BC without the end of an over between them
+	assert.Empty(t, runCallsignStage("cq de a2bc k dl0xy dl0xy "))
 }
 
 func TestCallsignStageTakesACQWithOneWrongElement(t *testing.T) {
@@ -476,9 +487,9 @@ func TestCallsignStageTakesACQWithOneWrongElement(t *testing.T) {
 		name string
 		text string
 	}{
-		{name: "the first da of c as a dit", text: "fq de a1bc fq de a1bc "},
-		{name: "the first da of q as a dit", text: "cä de a1bc cä de a1bc "},
-		{name: "the last da of q lost", text: "cme de a1bc cme de a1bc "},
+		{name: "the first da of c as a dit", text: "fq de a2bc fq de a2bc "},
+		{name: "the first da of q as a dit", text: "cä de a2bc cä de a2bc "},
+		{name: "the last da of q lost", text: "cme de a2bc cme de a2bc "},
 	}
 
 	for _, tc := range tt {
@@ -486,20 +497,20 @@ func TestCallsignStageTakesACQWithOneWrongElement(t *testing.T) {
 			detected := runCallsignStage(tc.text)
 
 			require.NotEmptyf(t, detected, "%q must give the callsign of the running station", tc.text)
-			assert.Equal(t, "A1BC", detected[len(detected)-1].String())
+			assert.Equal(t, "A2BC", detected[len(detected)-1].String())
 		})
 	}
 }
 
 func TestCallsignStageTakesNoCQWithTwoWrongElements(t *testing.T) {
-	assert.Empty(t, runCallsignStage("cm de a1bc cm de a1bc "))
+	assert.Empty(t, runCallsignStage("cm de a2bc cm de a2bc "))
 }
 
 // TestCallsignStageTakesNoRepetitionOfTwoDifferentCallsigns covers the call of a station that gives
 // the callsign of another station behind its own one. Only the same callsign, more than one time,
 // makes the second hit.
 func TestCallsignStageTakesNoRepetitionOfTwoDifferentCallsigns(t *testing.T) {
-	assert.Empty(t, runCallsignStage("cq a1bc dl0xy "))
+	assert.Empty(t, runCallsignStage("cq a2bc dl0xy "))
 }
 
 // TestCallsignStageJoinsACallsignInPieces takes the text of a station that sends a wide gap between
@@ -570,14 +581,14 @@ func TestPipelineTakesTheSpotBackWhenAChannelGoesAway(t *testing.T) {
 
 	channel := core.Channel[float64]{ID: "1", Frequency: 700, State: core.ActiveChannel}
 	p.emitChannelCreated(channel)
-	for _, character := range "cq a1bc a1bc test " {
+	for _, character := range "cq a2bc a2bc test " {
 		p.emitChannelCharacterReceived(channel, character, 0)
 	}
-	require.Equal(t, []string{"A1BC"}, spotter.spots, "the callsign of the running station")
+	require.Equal(t, []string{"A2BC"}, spotter.spots, "the callsign of the running station")
 
 	p.emitChannelDestroyed(channel)
 
-	assert.Equal(t, []string{"A1BC"}, spotter.removed)
+	assert.Equal(t, []string{"A2BC"}, spotter.removed)
 }
 
 // TestPipelineTakesNoSpotBackForAChannelWithoutACallsign covers the normal case: most channels never
@@ -596,20 +607,20 @@ func TestPipelineTakesNoSpotBackForAChannelWithoutACallsign(t *testing.T) {
 }
 
 // TestCallsignStageIgnoresAFillerWordAlone holds the difference between a filler word and a
-// keyword. A filler word only stands between a keyword and the callsign, as in "cq dx a1bc" and
-// "cq de a1bc". The same word in the text of a QSO says nothing about the station that runs, so a
+// keyword. A filler word only stands between a keyword and the callsign, as in "cq dx a2bc" and
+// "cq de a2bc". The same word in the text of a QSO says nothing about the station that runs, so a
 // callsign behind it counts nothing.
 func TestCallsignStageIgnoresAFillerWordAlone(t *testing.T) {
 	tt := []struct {
 		name string
 		text string
 	}{
-		{name: "a report that names dx", text: "es dx a1bc es dx a1bc "},
-		{name: "thanks for the contact", text: "tnx dx a1bc tnx dx a1bc "},
-		{name: "de at the beginning of an over", text: "de a1bc de a1bc "},
-		{name: "a filler word twice", text: "dx de a1bc dx de a1bc "},
-		{name: "a report that names pota", text: "tnx pota a1bc tnx pota a1bc "},
-		{name: "de in pieces at the beginning of an over", text: "d e a1bc d e a1bc "},
+		{name: "a report that names dx", text: "es dx a2bc es dx a2bc "},
+		{name: "thanks for the contact", text: "tnx dx a2bc tnx dx a2bc "},
+		{name: "de at the beginning of an over", text: "de a2bc de a2bc "},
+		{name: "a filler word twice", text: "dx de a2bc dx de a2bc "},
+		{name: "a report that names pota", text: "tnx pota a2bc tnx pota a2bc "},
+		{name: "de in pieces at the beginning of an over", text: "d e a2bc d e a2bc "},
 	}
 
 	for _, tc := range tt {
@@ -622,7 +633,7 @@ func TestCallsignStageIgnoresAFillerWordAlone(t *testing.T) {
 // TestCallsignStageDoesNotJoinAFillerWord covers the join of the pieces of a callsign: a filler
 // word is no piece, exactly as a keyword is no piece.
 func TestCallsignStageDoesNotJoinAFillerWord(t *testing.T) {
-	detected := runCallsignStage("cq dx a 1 b c dx test cq dx a 1 b c dx test ")
+	detected := runCallsignStage("cq dx a 2 b c dx test cq dx a 2 b c dx test ")
 
 	for _, found := range detected {
 		assert.NotContains(t, found.String(), "DX", "a filler word must not become a part of the callsign")
@@ -630,30 +641,30 @@ func TestCallsignStageDoesNotJoinAFillerWord(t *testing.T) {
 }
 
 // TestCallsignStageNeedsACallBeforeTu covers the rule of "tu": a running station finishes a QSO with
-// "tu a1bc test", and a station that answers thanks with the same words and gives the frequency
+// "tu a2bc test", and a station that answers thanks with the same words and gives the frequency
 // back. Only a channel that already gave a hit with "cq" or "test" holds a station that runs.
 func TestCallsignStageNeedsACallBeforeTu(t *testing.T) {
 	t.Run("tu alone gives no callsign", func(t *testing.T) {
-		assert.Empty(t, runCallsignStage("tu a1bc tu a1bc "))
+		assert.Empty(t, runCallsignStage("tu a2bc tu a2bc "))
 	})
 
 	t.Run("tu counts after a call on the same channel", func(t *testing.T) {
-		detected := runCallsignStage("cq a1bc a1bc tu a1bc ")
+		detected := runCallsignStage("cq a2bc a2bc tu a2bc ")
 
 		require.NotEmpty(t, detected)
-		assert.Equal(t, "A1BC", detected[len(detected)-1].String())
+		assert.Equal(t, "A2BC", detected[len(detected)-1].String())
 	})
 }
 
 // TestCallsignStageIgnoresAnAnswerBehindATrailingTest is the case that a real recording gave: the
-// decoder loses the first character of the callsign of the running station, so "a1bc test" becomes
-// "1bc test", and the answer of the pileup follows. Without the rule of keywordCounts the "test"
+// decoder loses the first character of the callsign of the running station, so "a2bc test" becomes
+// "2bc test", and the answer of the pileup follows. Without the rule of keywordCounts the "test"
 // opens a call for the station that answers.
 func TestCallsignStageIgnoresAnAnswerBehindATrailingTest(t *testing.T) {
-	detected := runCallsignStage("1bc test dl0xy dl0xy dl0xy cq a1bc test dl0xy dl0xy dl0xy ")
+	detected := runCallsignStage("2bc test dl0xy dl0xy dl0xy cq a2bc test dl0xy dl0xy dl0xy ")
 
 	require.NotEmpty(t, detected)
-	assert.Equal(t, "A1BC", detected[len(detected)-1].String())
+	assert.Equal(t, "A2BC", detected[len(detected)-1].String())
 	for _, found := range detected {
 		assert.NotEqual(t, "DL0XY", found.String(), "the station that answers must get no hit")
 	}
@@ -664,7 +675,7 @@ func TestCallsignStageIgnoresAnAnswerBehindATrailingTest(t *testing.T) {
 func TestPipelineReportsTheQualityOfAChannel(t *testing.T) {
 	listener := runRunningStation(t, 40, []generator.CWSignal[float64]{
 		{
-			Frequency: qsoCenter, Text: "cq a1bc a1bc test", WPM: 30, Amplitude: 1.0,
+			Frequency: qsoCenter, Text: "cq a2bc a2bc test", WPM: 30, Amplitude: 1.0,
 			RiseTime: 5 * time.Millisecond,
 		},
 	})
@@ -685,7 +696,7 @@ func TestPipelineReportsTheQualityOfAChannel(t *testing.T) {
 func TestPipelineReportsAQualityOnlyWhenItChanges(t *testing.T) {
 	listener := runRunningStation(t, 60, []generator.CWSignal[float64]{
 		{
-			Frequency: qsoCenter, Text: "cq a1bc a1bc test", WPM: 30, Amplitude: 1.0,
+			Frequency: qsoCenter, Text: "cq a2bc a2bc test", WPM: 30, Amplitude: 1.0,
 			RiseTime: 5 * time.Millisecond,
 		},
 	})
@@ -720,14 +731,11 @@ func TestCallsignStageTakesARepetitionInOneWordApart(t *testing.T) {
 	}
 }
 
-// TestCallsignStageKeepsAWordThatIsNoCleanRepetition holds the limit of parseCallsign: a decoder
+// TestCallsignStageTakesNoWordThatIsNoCleanRepetition holds the limit of parseCallsign: a decoder
 // that loses one character of one repetition gives a word without a period, and a guess about which
 // part is the callsign would make a callsign out of a word that holds none.
-func TestCallsignStageKeepsAWordThatIsNoCleanRepetition(t *testing.T) {
-	detected := runCallsignStage("cq dl1abcdl1ab test cq dl1abcdl1ab test ")
-
-	require.NotEmpty(t, detected)
-	assert.Equal(t, "DL1ABCDL1AB", detected[len(detected)-1].String())
+func TestCallsignStageTakesNoWordThatIsNoCleanRepetition(t *testing.T) {
+	assert.Empty(t, runCallsignStage("cq dl1abcdl1ab test cq dl1abcdl1ab test "))
 }
 
 // TestParseCallsignKeepsAWordThatIsNoRepetition covers the words that must stay as they are.
@@ -738,13 +746,11 @@ func TestParseCallsignKeepsAWordThatIsNoRepetition(t *testing.T) {
 	}{
 		{word: "dl1abc", expected: "DL1ABC"},
 		{word: "dl1abc/p", expected: "DL1ABC/p"},
-		{word: "dl1abcdl1ab", expected: "DL1ABCDL1AB"}, // no period, so no part of it is the callsign
-		{word: "dl1abcdl2abc", expected: "DL1ABCDL2ABC"},
 	}
 
 	for _, tc := range tt {
 		t.Run(tc.word, func(t *testing.T) {
-			found, ok := parseCallsign(tc.word)
+			found, ok := parseCallsign(testCallsignParser, tc.word)
 
 			require.True(t, ok)
 			assert.Equal(t, tc.expected, found.String())
@@ -755,7 +761,7 @@ func TestParseCallsignKeepsAWordThatIsNoRepetition(t *testing.T) {
 // TestParseCallsignTakesTheShortestPart covers the word that holds more than one period: DL1ABC four
 // times also holds DL1ABCDL1ABC two times, and the callsign is the shortest of the parts.
 func TestParseCallsignTakesTheShortestPart(t *testing.T) {
-	found, ok := parseCallsign("dl1abcdl1abcdl1abcdl1abc")
+	found, ok := parseCallsign(testCallsignParser, "dl1abcdl1abcdl1abcdl1abc")
 
 	require.True(t, ok)
 	assert.Equal(t, "DL1ABC", found.String())
@@ -764,8 +770,9 @@ func TestParseCallsignTakesTheShortestPart(t *testing.T) {
 // TestParseCallsignTakesNoWordThatIsNoCallsign holds that the split changes nothing about which
 // words are a callsign at all.
 func TestParseCallsignTakesNoWordThatIsNoCallsign(t *testing.T) {
-	for _, word := range []string{"", "cq", "n1n1", "test"} {
-		_, ok := parseCallsign(word)
+	// "dl1abcdl1ab" has no period, so no part of it is the callsign
+	for _, word := range []string{"", "cq", "n1n1", "test", "dl1abcdl1ab", "dl1abcdl2abc"} {
+		_, ok := parseCallsign(testCallsignParser, word)
 
 		assert.Falsef(t, ok, "%q is no callsign", word)
 	}
@@ -780,16 +787,16 @@ func TestCallsignStageTakesTheWordOfAContest(t *testing.T) {
 		contest string
 		text    string
 	}{
-		{name: "cq and the word", contest: "yo", text: "cq yo a1bc cq yo a1bc "},
-		{name: "cq, the word and test", contest: "cwt", text: "cq cwt test a1bc cq cwt test a1bc "},
-		{name: "the word before test", contest: "cwt", text: "cq cwt test a1bc a1bc "},
+		{name: "cq and the word", contest: "yo", text: "cq yo a2bc cq yo a2bc "},
+		{name: "cq, the word and test", contest: "cwt", text: "cq cwt test a2bc cq cwt test a2bc "},
+		{name: "the word before test", contest: "cwt", text: "cq cwt test a2bc a2bc "},
 		// This one holds without the configuration too, and only by luck: the join of "cwt" and
-		// "a1bc" is no callsign because "a1bc" is longer than maxJoinedWordLength. With the
+		// "a2bc" is no callsign because "a2bc" is longer than maxJoinedWordLength. With the
 		// configuration the join rejects "cwt" as a filler word, whatever its length is.
-		{name: "the word, the callsign and test", contest: "cwt", text: "cwt a1bc test cwt a1bc test "},
-		{name: "beside a filler word", contest: "yo", text: "cq yo de a1bc cq yo de a1bc "},
-		{name: "in upper case", contest: "YO", text: "cq yo a1bc cq yo a1bc "},
-		{name: "with a space around it", contest: " yo ", text: "cq yo a1bc cq yo a1bc "},
+		{name: "the word, the callsign and test", contest: "cwt", text: "cwt a2bc test cwt a2bc test "},
+		{name: "beside a filler word", contest: "yo", text: "cq yo de a2bc cq yo de a2bc "},
+		{name: "in upper case", contest: "YO", text: "cq yo a2bc cq yo a2bc "},
+		{name: "with a space around it", contest: " yo ", text: "cq yo a2bc cq yo a2bc "},
 	}
 
 	for _, tc := range tt {
@@ -797,7 +804,7 @@ func TestCallsignStageTakesTheWordOfAContest(t *testing.T) {
 			detected := runCallsignStage(tc.text, tc.contest)
 
 			require.NotEmptyf(t, detected, "%q must give the callsign of the running station", tc.text)
-			assert.Equal(t, "A1BC", detected[len(detected)-1].String())
+			assert.Equal(t, "A2BC", detected[len(detected)-1].String())
 		})
 	}
 }
@@ -806,7 +813,7 @@ func TestCallsignStageTakesTheWordOfAContest(t *testing.T) {
 // configuration gives no callsign, because the word stands between the keyword and the callsign and
 // the stage does not know it.
 func TestCallsignStageWithoutTheWordOfAContest(t *testing.T) {
-	assert.Empty(t, runCallsignStage("cq yo a1bc cq yo a1bc "))
+	assert.Empty(t, runCallsignStage("cq yo a2bc cq yo a2bc "))
 }
 
 // TestCallsignStageTakesNoWordOfAContestAsACallsign holds that the word is a filler word and no
@@ -817,14 +824,14 @@ func TestCallsignStageTakesNoWordOfAContestAsACallsign(t *testing.T) {
 
 // TestCallsignStageClosesACallWithTheWordOfAContest covers the call that holds neither "cq" nor
 // "test": "dl1abc dl1abc cwt" is the whole call of a station of that contest, and the word closes it
-// exactly as "test" closes "a1bc a1bc test".
+// exactly as "test" closes "a2bc a2bc test".
 func TestCallsignStageClosesACallWithTheWordOfAContest(t *testing.T) {
 	tt := []struct {
 		name string
 		text string
 	}{
-		{name: "the callsign two times", text: "a1bc a1bc cwt a1bc a1bc cwt "},
-		{name: "the callsign one time", text: "a1bc cwt a1bc cwt "},
+		{name: "the callsign two times", text: "a2bc a2bc cwt a2bc a2bc cwt "},
+		{name: "the callsign one time", text: "a2bc cwt a2bc cwt "},
 	}
 
 	for _, tc := range tt {
@@ -832,7 +839,7 @@ func TestCallsignStageClosesACallWithTheWordOfAContest(t *testing.T) {
 			detected := runCallsignStage(tc.text, "cwt")
 
 			require.NotEmptyf(t, detected, "%q is a call of that contest", tc.text)
-			assert.Equal(t, "A1BC", detected[len(detected)-1].String())
+			assert.Equal(t, "A2BC", detected[len(detected)-1].String())
 
 			assert.Empty(t, runCallsignStage(tc.text), "and it gives nothing without the configuration")
 		})
@@ -843,16 +850,87 @@ func TestCallsignStageClosesACallWithTheWordOfAContest(t *testing.T) {
 // contest and not for the invitation to answer, so it opens no call. A word of a contest at the
 // beginning of a text is as often the end of the call before it.
 //
-// The text must not hold "a1bc cwt": the word closes that call, and one closed call is sufficient,
+// The text must not hold "a2bc cwt": the word closes that call, and one closed call is sufficient,
 // see minCallsignHits.
 func TestCallsignStageOpensNoCallWithTheWordOfAContest(t *testing.T) {
-	assert.Empty(t, runCallsignStage("cwt a1bc k cwt a1bc k ", "cwt"))
+	assert.Empty(t, runCallsignStage("cwt a2bc k cwt a2bc k ", "cwt"))
 }
 
 // TestCallsignStageNeedsACallBesideTheWordOfAContest holds that a word of a contest inside the text
 // of a QSO gives no callsign of its own: the callsign must stand beside it.
 func TestCallsignStageNeedsACallBesideTheWordOfAContest(t *testing.T) {
-	assert.Empty(t, runCallsignStage("tnx 5nn yo tnx 5nn yo ", "yo"))
+	assert.Empty(t, runCallsignStageWithPrefixes(testPrefixes(), "tnx 5nn yo tnx 5nn yo ", "yo"))
+}
+
+// testPrefixes holds a few prefixes of cty.dat. TN is there to show that a lookup of the DXCC alone
+// takes TNX5NN, the join of "tnx 5nn".
+func testPrefixes() *dxcc.Prefixes {
+	result := dxcc.NewPrefixes()
+	for _, prefix := range []string{"DL", "I", "NLD", "TN"} {
+		result.Add(dxcc.Prefix{Prefix: prefix, PrimaryPrefix: prefix})
+	}
+	return result
+}
+
+func TestCallsignStageTakesOnlyACallsignWithADXCC(t *testing.T) {
+	tt := []struct {
+		text     string
+		expected string
+	}{
+		{text: "cq dl1abc dl1abc ", expected: "DL1ABC"},
+		{text: "cq iw5pcq iw5pcq ", expected: "IW5PCQ"}, // cty.dat holds I for the whole series IA to IZ
+		{text: "cq nld7a nld7a ", expected: "NLD7A"},
+		{text: "cq qrl5abc qrl5abc ", expected: ""},
+		{text: "cq tnx5nn tnx5nn ", expected: ""}, // TN is a prefix, but TNX is not
+	}
+
+	for _, tc := range tt {
+		t.Run(tc.text, func(t *testing.T) {
+			detected := runCallsignStageWithPrefixes(testPrefixes(), tc.text, "")
+
+			if tc.expected == "" {
+				assert.Empty(t, detected)
+				return
+			}
+			require.NotEmpty(t, detected)
+			assert.Equal(t, tc.expected, detected[len(detected)-1].String())
+		})
+	}
+}
+
+func TestCallsignStageUsesTheCallsignParser(t *testing.T) {
+	rejectingParser := core.CallsignParserFunc(func(string) (callsign.Callsign, error) {
+		return callsign.Callsign{}, errors.New("rejected by the test parser")
+	})
+	tt := []struct {
+		name   string
+		parser core.CallsignParser
+		found  bool
+	}{
+		{name: "default parser", found: true},
+		{name: "injected parser", parser: rejectingParser},
+	}
+	for _, tc := range tt {
+		t.Run(tc.name, func(t *testing.T) {
+			collector := &callsignCollector{}
+			stage := NewCallsignStage[float64](collector, "", nil, tc.parser)
+			channel := core.Channel[float64]{ID: testCallsignChannel}
+			stage.ChannelCreated(channel)
+
+			for _, character := range "cq dl1abc test cq dl1abc test " {
+				stage.Process(channel, character)
+			}
+
+			assert.Equal(t, tc.found, len(collector.detected) > 0)
+		})
+	}
+}
+
+func TestCallsignStageTakesEachCallsignWithoutPrefixes(t *testing.T) {
+	detected := runCallsignStageWithPrefixes(nil, "cq tnx5nn tnx5nn ", "")
+
+	require.NotEmpty(t, detected)
+	assert.Equal(t, "TNX5NN", detected[len(detected)-1].String())
 }
 
 func TestCallsignStageReportsEachHitOfTheReportedCallsign(t *testing.T) {
@@ -861,17 +939,17 @@ func TestCallsignStageReportsEachHitOfTheReportedCallsign(t *testing.T) {
 		text  string
 		heard int
 	}{
-		// each call gives two hits: one for "cq a1bc" and one for "a1bc test"
-		{name: "the call that reports the callsign", text: "cq a1bc test ", heard: 0},
-		{name: "one more call", text: "cq a1bc test cq a1bc test ", heard: 2},
-		{name: "two more calls", text: "cq a1bc test cq a1bc test cq a1bc test ", heard: 4},
-		{name: "the tu of a run", text: "cq a1bc test tu a1bc test ", heard: 2},
-		{name: "the call of another callsign", text: "cq a1bc test cq b2cd test ", heard: 0},
+		// each call gives two hits: one for "cq a2bc" and one for "a2bc test"
+		{name: "the call that reports the callsign", text: "cq a2bc test ", heard: 0},
+		{name: "one more call", text: "cq a2bc test cq a2bc test ", heard: 2},
+		{name: "two more calls", text: "cq a2bc test cq a2bc test cq a2bc test ", heard: 4},
+		{name: "the tu of a run", text: "cq a2bc test tu a2bc test ", heard: 2},
+		{name: "the call of another callsign", text: "cq a2bc test cq b2cd test ", heard: 0},
 	}
 	for _, tc := range tt {
 		t.Run(tc.name, func(t *testing.T) {
 			collector := &callsignCollector{}
-			stage := NewCallsignStage[float64](collector, "")
+			stage := NewCallsignStage[float64](collector, "", nil, nil)
 			channel := core.Channel[float64]{ID: testCallsignChannel}
 			stage.ChannelCreated(channel)
 
@@ -884,32 +962,32 @@ func TestCallsignStageReportsEachHitOfTheReportedCallsign(t *testing.T) {
 	}
 }
 
-// TestCallsignStageTakesOneHitBeforeATrailingKeyword covers the short call of a contest: "a1bc test"
+// TestCallsignStageTakesOneHitBeforeATrailingKeyword covers the short call of a contest: "a2bc test"
 // gives one hit, and a call that a trailing keyword closes is sufficient by itself. Each other hit
 // needs a second one. See minCallsignHits.
 func TestCallsignStageTakesOneHitBeforeATrailingKeyword(t *testing.T) {
 	t.Run("callsign before test", func(t *testing.T) {
-		detected := runCallsignStage("a1bc test ")
+		detected := runCallsignStage("a2bc test ")
 
 		require.Len(t, detected, 1)
-		assert.Equal(t, "A1BC", detected[0].String())
+		assert.Equal(t, "A2BC", detected[0].String())
 	})
 
 	t.Run("cq and the callsign before test", func(t *testing.T) {
-		detected := runCallsignStage("cq a1bc test ")
+		detected := runCallsignStage("cq a2bc test ")
 
 		require.NotEmpty(t, detected)
-		assert.Equal(t, "A1BC", detected[len(detected)-1].String())
+		assert.Equal(t, "A2BC", detected[len(detected)-1].String())
 	})
 
 	t.Run("one hit of a leading keyword", func(t *testing.T) {
-		assert.Empty(t, runCallsignStage("cq a1bc k "))
+		assert.Empty(t, runCallsignStage("cq a2bc k "))
 	})
 
 	t.Run("a second callsign with one hit", func(t *testing.T) {
-		detected := runCallsignStage("a1bc test b2cd test ")
+		detected := runCallsignStage("a2bc test b2cd test ")
 
-		assert.Equal(t, []string{"A1BC"}, callsignStrings(detected), "a tie must not replace the callsign")
+		assert.Equal(t, []string{"A2BC"}, callsignStrings(detected), "a tie must not replace the callsign")
 	})
 }
 

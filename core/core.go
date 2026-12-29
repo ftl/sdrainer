@@ -7,6 +7,18 @@ import (
 	"github.com/ftl/sdrainer/dsp"
 )
 
+/* Callsign Parser */
+
+type CallsignParser interface {
+	Parse(s string) (callsign.Callsign, error)
+}
+
+type CallsignParserFunc func(string) (callsign.Callsign, error)
+
+func (f CallsignParserFunc) Parse(s string) (callsign.Callsign, error) {
+	return f(s)
+}
+
 /* Spotter */
 
 // Spotter takes the callsign of a station that runs, and it takes it back when that station is

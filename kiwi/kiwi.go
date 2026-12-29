@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/ftl/hamradio/dxcc"
+
 	"github.com/ftl/sdrainer/core"
 	"github.com/ftl/sdrainer/iq"
 	"github.com/ftl/sdrainer/pipeline"
@@ -21,6 +23,8 @@ type Process struct {
 	centerFrequency float64
 	peakThreshold   float64
 	contest         string
+	prefixes        *dxcc.Prefixes
+	callsignParser  core.CallsignParser
 	scope           core.ScopeService
 	channelService  ChannelService
 	spotter         Spotter
@@ -36,7 +40,7 @@ type Process struct {
 
 // New connects to the given KiwiSDR and prepares the pipeline. It opens the client last, so that no
 // callback of the client can arrive before the values above are complete.
-func New(host string, username string, password string, centerFrequency float64, peakThreshold float64, contest string, scope core.ScopeService, channelService ChannelService, spotter Spotter, recorder *iq.Writer) (*Process, error) {
+func New(host string, username string, password string, centerFrequency float64, peakThreshold float64, contest string, prefixes *dxcc.Prefixes, callsignParser core.CallsignParser, scope core.ScopeService, channelService ChannelService, spotter Spotter, recorder *iq.Writer) (*Process, error) {
 	if scope == nil {
 		scope = &core.NullScopeService{}
 	}
@@ -52,6 +56,8 @@ func New(host string, username string, password string, centerFrequency float64,
 		centerFrequency: centerFrequency,
 		peakThreshold:   peakThreshold,
 		contest:         contest,
+		prefixes:        prefixes,
+		callsignParser:  callsignParser,
 		scope:           scope,
 		channelService:  channelService,
 		spotter:         spotter,
@@ -72,6 +78,8 @@ func (p *Process) pipelineConfig(sampleRate int) pipeline.Config[float64] {
 	result := pipeline.DefaultConfig(sampleRate, p.centerFrequency)
 	result.PeakThreshold = p.peakThreshold
 	result.Contest = p.contest
+	result.Prefixes = p.prefixes
+	result.CallsignParser = p.callsignParser
 	return result
 }
 

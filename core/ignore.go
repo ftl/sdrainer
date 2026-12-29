@@ -12,20 +12,26 @@ import (
 	"github.com/ftl/sdrainer/dsp"
 )
 
-type IgnoreList struct {
-	callsigns map[string]bool
-	entities  map[string]bool // the primary prefixes of the ignored DXCC entities, in upper case
-	prefixes  *dxcc.Prefixes
+type EntityFinder interface {
+	EntityARRLCompliant(call callsign.Callsign) ([]dxcc.Prefix, bool)
 }
 
-func ParseIgnoreList(callsigns []string, entities []string, prefixes *dxcc.Prefixes) (IgnoreList, error) {
+type IgnoreList struct {
+	callsigns    map[string]bool
+	entities     map[string]bool // the primary prefixes of the ignored DXCC entities, in upper case
+	entityFinder EntityFinder
+	parser       CallsignParser
+}
+
+func ParseIgnoreList(callsigns []string, entities []string, entityFinder EntityFinder, parser CallsignParser) (IgnoreList, error) {
 	result := IgnoreList{
-		callsigns: make(map[string]bool, len(callsigns)),
-		entities:  make(map[string]bool, len(entities)),
-		prefixes:  prefixes,
+		callsigns:    make(map[string]bool, len(callsigns)),
+		entities:     make(map[string]bool, len(entities)),
+		entityFinder: entityFinder,
+		parser:       parser,
 	}
 	for _, s := range callsigns {
-		call, err := callsign.Parse(s)
+		call, err := parser.Parse(s)
 		if err != nil {
 			return IgnoreList{}, fmt.Errorf("cannot ignore callsign: %w", err)
 		}
@@ -43,11 +49,10 @@ func (l IgnoreList) contains(call callsign.Callsign) bool {
 }
 
 func (l IgnoreList) containsEntityOf(call callsign.Callsign) bool {
-	if l.prefixes == nil || len(l.entities) == 0 {
+	if l.entityFinder == nil || len(l.entities) == 0 {
 		return false
 	}
-	// the full callsign, because a prefix like F/ changes the entity
-	found, _ := l.prefixes.FindARRLCompliant(call.String())
+	found, _ := l.entityFinder.EntityARRLCompliant(call)
 	for _, prefix := range found {
 		if l.entities[strings.ToUpper(prefix.PrimaryPrefix)] {
 			return true
@@ -57,7 +62,7 @@ func (l IgnoreList) containsEntityOf(call callsign.Callsign) bool {
 }
 
 func (l IgnoreList) containsString(s string) bool {
-	call, err := callsign.Parse(s)
+	call, err := l.parser.Parse(s)
 	return err == nil && l.contains(call)
 }
 

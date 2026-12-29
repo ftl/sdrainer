@@ -999,16 +999,16 @@ frequency of the running station, so the text of one channel holds the callsigns
 of both. This is one complete QSO on one channel:
 
 ```
-> cq a1bc a1bc test     the call
-> cq a1bc a1bc test     the call again
+> cq a2bc a2bc test     the call
+> cq a2bc a2bc test     the call again
 < dl0xy                 the answer of DL0XY
-> dl0xy 599 123         the report of A1BC for DL0XY
-< r 599 001             the report of DL0XY for A1BC
-> tu                    A1BC finishes
+> dl0xy 599 123         the report of A2BC for DL0XY
+< r 599 001             the report of DL0XY for A2BC
+> tu                    A2BC finishes
 ```
 
 A rule that takes each word that is a valid callsign gives DL0XY as often as
-A1BC. In a pileup it gives the wrong answer: many stations answer at the same
+A2BC. In a pileup it gives the wrong answer: many stations answer at the same
 time and each of them repeats its own callsign, while the running station sends
 its callsign one time.
 
@@ -1017,16 +1017,16 @@ its callsign beside one of the words of a call:
 
 | The word stands | The words | Example |
 |---|---|---|
-| keyword, before the callsign | `cq`, `test`, `qrl`, `qrl?`, `qrz`, `qrz?`, `tu` | `cq a1bc` |
-| keyword, after the callsign | `test` | `a1bc test` |
-| filler, between the two | `de`, `dx`, `pota`, `sota`, `wwff` | `cq dx de a1bc` |
+| keyword, before the callsign | `cq`, `test`, `qrl`, `qrl?`, `qrz`, `qrz?`, `tu` | `cq a2bc` |
+| keyword, after the callsign | `test` | `a2bc test` |
+| filler, between the two | `de`, `dx`, `pota`, `sota`, `wwff` | `cq dx de a2bc` |
 
 **`qrz` is a call, like `cq` and `test`.** Only the running station asks "qrz":
 it calls again when it did not copy the station that answered. A channel with a
 `qrz` and a callsign therefore holds a station that runs, and `tu` counts there.
 
 **`pota`, `sota` and `wwff` are filler words, like `dx`.** An activator of a park
-or a summit calls `cq pota de a1bc`, and without these words the search stopped
+or a summit calls `cq pota de a2bc`, and without these words the search stopped
 at `pota`. A `de` that a slow fist splits into `d e` stopped the search too, so
 the stage joins the two pieces to `de`.
 
@@ -1076,7 +1076,7 @@ keyword and the callsign, and the search steps over it. The join of the pieces o
 a callsign does not take it, exactly as it does not take a keyword.
 
 `de` is a filler word and not a keyword, because it stands in a call as well as
-in a QSO: `cq de a1bc` is a call, and `a1bc de dl0xy` means "A1BC, this is
+in a QSO: `cq de a2bc` is a call, and `a2bc de dl0xy` means "A2BC, this is
 DL0XY". The second form says nothing about which of the two stations runs, and an
 operator uses it at the beginning and at the end of each over, so a `de` that
 counts by itself gives the station that answers a hit with each over. A `de`
@@ -1084,21 +1084,21 @@ alone, at the beginning of an over, says as little. `dx` is the same case: only
 `cq dx` is a call, and a `dx` in the text of a QSO, as in `tnx dx`, says nothing.
 
 **A keyword that also closes a call needs a clean start.** `test` stands on both
-sides of the callsign, so `a1bc test` and `test a1bc` are both calls. In a stream
+sides of the callsign, so `a2bc test` and `test a2bc` are both calls. In a stream
 of text the two forms meet, and an ordinary word before such a keyword says that
 the keyword closes and opens nothing.
 
-The text `1bc test dl0xy dl0xy dl0xy cq a1bc test dl0xy dl0xy dl0xy` shows why:
-the decoder lost the first character of `a1bc`, so `test dl0xy` looks like a
+The text `2bc test dl0xy dl0xy dl0xy cq a2bc test dl0xy dl0xy dl0xy` shows why:
+the decoder lost the first character of `a2bc`, so `test dl0xy` looks like a
 call, and the station that answers took the spot.
 
 **`tu` needs a call on the same channel.** A running station finishes a QSO with
-`tu a1bc test`, and a station that answers thanks with the same words and gives
+`tu a2bc test`, and a station that answers thanks with the same words and gives
 the frequency back. Only a channel that already gave a hit with `cq` or `test`
 holds a station that runs.
 
 **A filler word can stand between the keyword and the callsign.** `dx` is such a
-word, as in `cq dx a1bc`. The search steps over it, and the join of the pieces
+word, as in `cq dx a2bc`. The search steps over it, and the join of the pieces
 of a callsign does not take it, exactly as it does not take a keyword.
 
 > **A filler word is no keyword.** Only `cq dx` is a call. A `dx` alone in the
@@ -1111,14 +1111,14 @@ of a callsign does not take it, exactly as it does not take a keyword.
 answered.
 
 **A callsign needs 2 hits.** One call gives both at the same time, as in
-`cq a1bc a1bc test`: the first callsign stands after `cq` and the second one
+`cq a2bc a2bc test`: the first callsign stands after `cq` and the second one
 before `test`. A pattern with one hit needs a repetition. The reason is the
 decoder: it makes wrong characters, above all at the beginning of a
 transmission, and a wrong word can be a valid callsign. Such a word is different
 in each repetition, and the correct callsign is always the same.
 
 **A callsign that a trailing keyword closes needs 1 hit.** The short call of a
-contest, `a1bc test` or `a1bc yo` with `--contest=yo`, gives only one hit, and
+contest, `a2bc test` or `a2bc yo` with `--contest=yo`, gives only one hit, and
 its spot waited for the next call. The keyword stands right behind the callsign,
 so the callsign is the last word before it, and not a word at the beginning of a
 transmission.
@@ -1146,7 +1146,7 @@ and `ru2tin`. The last row adds `OD7J` and `OD7JEST` for OL7J.
 > keyword it removed no busted spot but 5 correct ones of the real recordings.
 
 **A callsign that stands more than one time behind the keyword gives the second
-hit.** `cq a1bc a1bc` and `test a1bc a1bc` are complete calls with no word behind
+hit.** `cq a2bc a2bc` and `test a2bc a2bc` are complete calls with no word behind
 the callsign, so the pattern of a keyword on each side never closes for them.
 The repetition is the second hit, and such a call gives its spot at the moment of
 the second callsign, without a second call.
@@ -1166,7 +1166,7 @@ cq cq cme de ol2hfk ol2hfk pse k
 
 The stage now steps over each word that is no callsign and no keyword. The
 repetition is the evidence, so this rule applies only to it: such a call gives
-1 hit, not 2. A callsign stops the search, because in `cq de a1bc k dl0xy dl0xy`
+1 hit, not 2. A callsign stops the search, because in `cq de a2bc k dl0xy dl0xy`
 the repetition is the answer of another station
 (`repeatedCallsignAfter` in `pipeline/callsign_stage.go`).
 
@@ -1196,6 +1196,41 @@ not confirmed are the ones of the table above, plus `II7MGLE` of
 > has only one such call in the recording. One call gives 1 hit, and a
 > callsign needs 2. VK3WIC also lost the gap inside `cq test`, so `cqtest` is
 > no keyword.
+
+**A callsign needs a DXCC.** `callsign.Parse` of `ftl/hamradio` takes three
+letters before the number, because cty.dat holds such prefixes, for example
+`NLD` of Kuwait. The syntax cannot tell them from the join of two words of a
+QSO: `tnx 5nn` gives `TNX5NN`. The commands therefore give a callsign parser
+over cty.dat to the pipeline (`newCallsignParser` in `cmd/root.go`), and this
+parser does not take a word without a DXCC.
+
+A lookup of the DXCC alone is not sufficient. It takes the longest prefix of
+cty.dat at the beginning of a word, and nearly each word has one: `TNX5NN` gets
+`TN`, the Republic of the Congo. Of all words of the form "two letters, a
+number, letters", 91 % get a DXCC, and of all words with three letters before the
+number 90 %. The busted spots of the benchmark (`SX9PL`, `U5TXP`) get a DXCC
+too.
+
+**A third character before the number must stand in cty.dat.** The ITU gives
+each country series of two characters, and cty.dat holds a series by its first
+character when one country has all of them: `I` stands for `IA` to `IZ`. A
+third character before the number is no part of a series, so the prefix of
+cty.dat must hold all three characters, as `NLD` and `3DA` do
+(`hasCompletePrefix` in `pipeline/callsign_stage.go`). None of the 2831
+callsigns that cty.dat lists one by one fails this rule.
+
+The commands load cty.dat one time (`dxccPrefixes` in `cmd/root.go`) and give it
+to the pipeline (`pipeline.Config.Prefixes`), together with the callsign parser
+(`pipeline.Config.CallsignParser`). When the load fails, SDRainer writes a
+warning and spots with the default parser of `callsign` and without the rule of
+the three characters, because a spot is better than no spot. Only
+`--ignore-dxcc` stops then. A test without prefixes uses the default parser of
+`callsign` and also has no rule of the three characters.
+
+The measurement (2026-12-29): both seeds of the vail benchmark and the real
+recordings give the same spots with the check and without it. The check removes
+no busted spot of the benchmark. It is the condition for the prefixes with three
+letters.
 
 **Two callsigns with the same count give no answer.** The stage waits for the
 next hit instead of an answer that it must correct at once.
@@ -1259,7 +1294,7 @@ that holds none.
 > faster spot of a slow station against the risk of a spot of the wrong station.
 
 > **This closed a real defect.** A QSO outside a contest holds
-> `a1bc de dl0xy tu fer info ... btu a1bc de dl0xy k`, and each over repeats that
+> `a2bc de dl0xy tu fer info ... btu a2bc de dl0xy k`, and each over repeats that
 > form. While `de` was a keyword the answering station got a hit with each over,
 > and a QSO where the running station transmits little gave the wrong callsign.
 > Now neither of the two callsigns of such an over counts.

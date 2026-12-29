@@ -56,6 +56,8 @@ func runReplay(ctx context.Context, scope core.ScopeService, channelService repl
 		CenterFrequency: replayFlags.centerFrequency,
 		PeakThreshold:   replayFlags.threshold,
 		Contest:         replayFlags.contest,
+		Prefixes:        prefixes,
+		CallsignParser:  callsignParser,
 		Realtime:        replayFlags.realtime,
 		JSONLines:       jsonLines,
 		Marks:           replayFlags.marks,

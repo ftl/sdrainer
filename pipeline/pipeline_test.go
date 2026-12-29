@@ -357,7 +357,7 @@ func TestPipelineCompletesTheChannelOfAStateEvent(t *testing.T) {
 	p.emitChannelCreated(core.Channel[float64]{
 		ID: "3", Frequency: 7020000, WPM: 25, SNR: 17.5, State: core.ConfirmedChannel,
 	})
-	for _, character := range "cq a1bc test " {
+	for _, character := range "cq a2bc test " {
 		p.emitChannelCharacterReceived(core.Channel[float64]{ID: "3"}, character, 0)
 	}
 
@@ -371,7 +371,7 @@ func TestPipelineCompletesTheChannelOfAStateEvent(t *testing.T) {
 	require.Truef(t, ok, "the last event must be the change of the state, got %T", events[len(events)-1])
 	assert.Equal(t, core.ActiveChannel, changed.Channel.State)
 	assert.Equal(t, 25, changed.Channel.WPM, "the speed comes from the decode stage")
-	assert.Equal(t, "A1BC", changed.Channel.Callsign.String(), "the callsign comes from the callsign stage")
+	assert.Equal(t, "A2BC", changed.Channel.Callsign.String(), "the callsign comes from the callsign stage")
 }
 
 // TestDefaultConfigHoldsEachValue pins the configuration that each source of SDRainer uses. A

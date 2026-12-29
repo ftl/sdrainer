@@ -12,6 +12,8 @@ import (
 	"github.com/jancona/hpsdr"
 	"github.com/jancona/hpsdr/protocol1"
 
+	"github.com/ftl/hamradio/dxcc"
+
 	"github.com/ftl/sdrainer/core"
 	"github.com/ftl/sdrainer/iq"
 	"github.com/ftl/sdrainer/multirx"
@@ -50,9 +52,11 @@ type Options struct {
 	// CenterFrequencies holds one frequency for each receiver, in Hz.
 	CenterFrequencies []int
 
-	SampleRate    int
-	PeakThreshold float64
-	Contest       string
+	SampleRate     int
+	PeakThreshold  float64
+	Contest        string
+	Prefixes       *dxcc.Prefixes // see pipeline.Config.Prefixes
+	CallsignParser core.CallsignParser
 }
 
 // radio is the part of the device that this package uses. protocol1.Radio implements it, and a test
@@ -209,6 +213,8 @@ func (p *Process) addReceiver(index int, frequency int) error {
 	config := pipeline.DefaultConfig(p.options.SampleRate, frequency)
 	config.PeakThreshold = p.options.PeakThreshold
 	config.Contest = p.options.Contest
+	config.Prefixes = p.options.Prefixes
+	config.CallsignParser = p.options.CallsignParser
 
 	current := &receiver{index: index}
 	current.pipeline = pipeline.New[float32, int](config, multirx.ScopeOf(index, p.scope))

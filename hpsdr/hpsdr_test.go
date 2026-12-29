@@ -215,7 +215,7 @@ func cwSamples(t *testing.T, center int, offset int, seconds float64) []hpsdr.Re
 		SampleRate: testSampleRate, CenterFrequency: float64(center), NoiseLevel: 0.01, Seed: 1,
 		Signals: []generator.CWSignal[float64]{
 			{
-				Frequency: float64(center + offset), Text: "cq a1bc a1bc test", WPM: 30,
+				Frequency: float64(center + offset), Text: "cq a2bc a2bc test", WPM: 30,
 				Amplitude: 1.0, RiseTime: 5 * time.Millisecond,
 			},
 		},
@@ -292,7 +292,7 @@ func TestProcessDecodesTheStreamOfTheDevice(t *testing.T) {
 	}
 	process.Close()
 
-	assert.Containsf(t, service.anyText(), "a1bc", "the text of the station, got %q", service.anyText())
+	assert.Containsf(t, service.anyText(), "a2bc", "the text of the station, got %q", service.anyText())
 }
 
 // TestProcessHoldsTheChannelsOfTheReceiversApart is the rule of the package multirx: each pipeline

@@ -42,6 +42,8 @@ func (s *recordingChannelService) ChannelRunningCallsignDetected(c Channel[int])
 	s.record("callsign", c)
 }
 
+var testParser = CallsignParserFunc(callsign.Parse)
+
 func testPrefixes() *dxcc.Prefixes {
 	result := dxcc.NewPrefixes()
 	result.Add(
@@ -58,15 +60,15 @@ func testPrefixes() *dxcc.Prefixes {
 }
 
 func TestParseIgnoreList(t *testing.T) {
-	_, err := ParseIgnoreList([]string{"DL1ABC", "no call"}, nil, nil)
+	_, err := ParseIgnoreList([]string{"DL1ABC", "no call"}, nil, nil, testParser)
 	assert.Error(t, err)
 }
 
 func TestIgnoreListContainsDXCC(t *testing.T) {
-	ignored, err := ParseIgnoreList(nil, []string{"ua", " EU", "GM"}, testPrefixes())
+	ignored, err := ParseIgnoreList(nil, []string{"ua", " EU", "GM"}, callsign.NewParser(testPrefixes()), testParser)
 	require.NoError(t, err)
 
-	for _, call := range []string{"UA3ABC", "R1ABC", "EU1ABC", "UA/DL1ABC", "GS3ABC"} {
+	for _, call := range []string{"UA3ABC", "R1ABC", "EU1ABC", "UA/DL1ABC", "DL1ABC/UA", "GS3ABC"} {
 		assert.True(t, ignored.containsString(call), call)
 	}
 	for _, call := range []string{"DL1ABC", "F/DL1ABC", "F/UA3ABC"} {
@@ -75,14 +77,25 @@ func TestIgnoreListContainsDXCC(t *testing.T) {
 }
 
 func TestIgnoreListWithoutPrefixesIgnoresNoDXCC(t *testing.T) {
-	ignored, err := ParseIgnoreList(nil, []string{"UA"}, nil)
+	ignored, err := ParseIgnoreList(nil, []string{"UA"}, nil, testParser)
 	require.NoError(t, err)
 
 	assert.False(t, ignored.containsString("UA3ABC"))
 }
 
+func TestIgnoreListUsesTheCallsignParser(t *testing.T) {
+	parser := CallsignParserFunc(func(string) (callsign.Callsign, error) {
+		return callsign.MustParse("DL1ABC"), nil
+	})
+
+	ignored, err := ParseIgnoreList([]string{"no call"}, nil, nil, parser)
+	require.NoError(t, err)
+
+	assert.True(t, ignored.containsString("another word"))
+}
+
 func TestIgnoringSpotter(t *testing.T) {
-	ignored, err := ParseIgnoreList([]string{" dl1abc "}, nil, nil)
+	ignored, err := ParseIgnoreList([]string{" dl1abc "}, nil, nil, testParser)
 	require.NoError(t, err)
 	next := &recordingSpotter{}
 	spotter := IgnoringSpotter[int](ignored, next)
@@ -96,7 +109,7 @@ func TestIgnoringSpotter(t *testing.T) {
 }
 
 func TestIgnoringChannelService(t *testing.T) {
-	ignoreList, err := ParseIgnoreList([]string{"DL1ABC"}, nil, nil)
+	ignoreList, err := ParseIgnoreList([]string{"DL1ABC"}, nil, nil, testParser)
 	require.NoError(t, err)
 	next := &recordingChannelService{}
 	service := IgnoringChannelService[int](ignoreList, next)

@@ -20,17 +20,31 @@ import (
 // Client allows to connect to a scope server and receive frames.
 type Client struct {
 	address string
+	parser  core.CallsignParser
 
 	conn          *grpc.ClientConn
 	scopeClient   pb.ScopeServiceClient
 	channelClient pb.ChannelServiceClient
 }
 
-// NewClient creates a new client for the given address.
-func NewClient(address string) *Client {
-	return &Client{
-		address: address,
+type Option func(*Client)
+
+func WithCallsignParser(parser core.CallsignParser) Option {
+	return func(c *Client) {
+		c.parser = parser
 	}
+}
+
+// NewClient creates a new client for the given address.
+func NewClient(address string, options ...Option) *Client {
+	result := &Client{
+		address: address,
+		parser:  core.CallsignParserFunc(callsign.Parse),
+	}
+	for _, option := range options {
+		option(result)
+	}
+	return result
 }
 
 // Open the connection to the scope server.
@@ -175,22 +189,22 @@ func (c *Client) readFromChannelStream(out chan<- any, stream grpc.ServerStreami
 
 		switch event := grpcEvent.Event.(type) {
 		case *pb.ChannelEvent_ChannelCreated:
-			out <- ChannelCreated{Channel: readChannel(event.ChannelCreated.Channel)}
+			out <- ChannelCreated{Channel: c.readChannel(event.ChannelCreated.Channel)}
 		case *pb.ChannelEvent_ChannelDestroyed:
-			out <- ChannelDestroyed{Channel: readChannel(event.ChannelDestroyed.Channel)}
+			out <- ChannelDestroyed{Channel: c.readChannel(event.ChannelDestroyed.Channel)}
 		case *pb.ChannelEvent_ChannelQualityChanged:
-			out <- ChannelQualityChanged{Channel: readChannel(event.ChannelQualityChanged.Channel)}
+			out <- ChannelQualityChanged{Channel: c.readChannel(event.ChannelQualityChanged.Channel)}
 		case *pb.ChannelEvent_ChannelStateChanged:
-			out <- ChannelStateChanged{Channel: readChannel(event.ChannelStateChanged.Channel)}
+			out <- ChannelStateChanged{Channel: c.readChannel(event.ChannelStateChanged.Channel)}
 		case *pb.ChannelEvent_ChannelCharacterReceived:
 			out <- ChannelCharacterReceived{
-				Channel:   readChannel(event.ChannelCharacterReceived.Channel),
+				Channel:   c.readChannel(event.ChannelCharacterReceived.Channel),
 				Character: firstRune(event.ChannelCharacterReceived.Character),
 				Offset:    event.ChannelCharacterReceived.Offset,
 			}
 		case *pb.ChannelEvent_ChannelRunningCallsignDetected:
 			out <- ChannelRunningCallsignDetected{
-				Channel: readChannel(event.ChannelRunningCallsignDetected.Channel),
+				Channel: c.readChannel(event.ChannelRunningCallsignDetected.Channel),
 			}
 		default:
 			// ignore unknown events
@@ -218,7 +232,7 @@ type (
 	ChannelRunningCallsignDetected struct{ Channel Channel }
 )
 
-func readChannel(channel *pb.Channel) Channel {
+func (c *Client) readChannel(channel *pb.Channel) Channel {
 	if channel == nil {
 		return Channel{}
 	}
@@ -228,13 +242,13 @@ func readChannel(channel *pb.Channel) Channel {
 		WPM:       int(channel.Wpm),
 		SNR:       float64(channel.Snr),
 		State:     readChannelState(channel.State),
-		Callsign:  readCallsign(channel.Callsign),
+		Callsign:  c.readCallsign(channel.Callsign),
 		Quality:   core.ChannelQuality(firstRune(channel.Quality)),
 	}
 }
 
-func readCallsign(s string) callsign.Callsign {
-	result, err := callsign.Parse(s)
+func (c *Client) readCallsign(s string) callsign.Callsign {
+	result, err := c.parser.Parse(s)
 	if err != nil {
 		return callsign.NoCallsign
 	}

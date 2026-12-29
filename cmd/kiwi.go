@@ -38,7 +38,7 @@ func init() {
 
 func runKiwi(ctx context.Context, scope core.ScopeService, channelService kiwi.ChannelService, spotter kiwi.Spotter, recorder *iq.Writer, cmd *cobra.Command, args []string) {
 	process, err := kiwi.New(kiwiFlags.host, kiwiFlags.username, kiwiFlags.password,
-		kiwiFlags.centerFrequency, kiwiFlags.threshold, kiwiFlags.contest,
+		kiwiFlags.centerFrequency, kiwiFlags.threshold, kiwiFlags.contest, prefixes, callsignParser,
 		scope, channelService, spotter, recorder)
 	if err != nil {
 		fatalTermination(err)

@@ -49,6 +49,8 @@ func runHPSDR(ctx context.Context, scope core.ScopeService, channelService hpsdr
 		SampleRate:        hpsdrFlags.sampleRate,
 		PeakThreshold:     hpsdrFlags.threshold,
 		Contest:           hpsdrFlags.contest,
+		Prefixes:          prefixes,
+		CallsignParser:    callsignParser,
 	}, scope, channelService, spotter, recorder)
 	if err != nil {
 		fatalTermination(err)

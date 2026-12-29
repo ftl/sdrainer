@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ftl/hamradio/dxcc"
+
 	"github.com/ftl/sdrainer/core"
 	"github.com/ftl/sdrainer/iq"
 	"github.com/ftl/sdrainer/pipeline"
@@ -32,6 +34,8 @@ type Options struct {
 	CenterFrequency float64
 	PeakThreshold   float64
 	Contest         string
+	Prefixes        *dxcc.Prefixes // see pipeline.Config.Prefixes
+	CallsignParser  core.CallsignParser
 
 	// Realtime gives the chunks with the timing of the recording. Without it the replay runs as
 	// fast as the machine allows, which is what a test needs.
@@ -45,6 +49,8 @@ func config(options Options) pipeline.Config[float64] {
 	result := pipeline.DefaultConfig(options.SampleRate, options.CenterFrequency)
 	result.PeakThreshold = options.PeakThreshold
 	result.Contest = options.Contest
+	result.Prefixes = options.Prefixes
+	result.CallsignParser = options.CallsignParser
 	return result
 }
 

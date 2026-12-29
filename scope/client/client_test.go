@@ -9,9 +9,21 @@ import (
 	"github.com/ftl/hamradio/callsign"
 	"github.com/ftl/sdrainer/core"
 	"github.com/ftl/sdrainer/scope"
+	"github.com/ftl/sdrainer/scope/pb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestClientUsesTheCallsignParser(t *testing.T) {
+	parser := core.CallsignParserFunc(func(string) (callsign.Callsign, error) {
+		return callsign.MustParse("DL2XYZ"), nil
+	})
+	client := NewClient("", WithCallsignParser(parser))
+
+	channel := client.readChannel(&pb.Channel{Callsign: "DL1ABC"})
+
+	assert.Equal(t, callsign.MustParse("DL2XYZ"), channel.Callsign)
+}
 
 func TestFrameRoundTrip(t *testing.T) {
 	server := scope.NewScopeServer[float64]("localhost:")

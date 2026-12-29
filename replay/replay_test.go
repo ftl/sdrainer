@@ -93,7 +93,7 @@ func writeRecording(t *testing.T, filename string) {
 		Seed:            1,
 		Signals: []generator.CWSignal[float64]{
 			{
-				Frequency: testOffset, Text: "cq a1bc a1bc test", WPM: 30, Amplitude: 1.0,
+				Frequency: testOffset, Text: "cq a2bc a2bc test", WPM: 30, Amplitude: 1.0,
 				RiseTime: 5 * time.Millisecond,
 			},
 		},
@@ -124,11 +124,11 @@ func TestRecordAndReplayGiveTheSameSignal(t *testing.T) {
 	// the center frequency is 0, so the frequency of the channel is the offset of the signal
 	text, found := service.textNear(testOffset, 100)
 	require.Truef(t, found, "the replay must give a channel at %+.0f Hz", testOffset)
-	assert.Contains(t, text, "a1bc", "the text of the recorded signal")
+	assert.Contains(t, text, "a2bc", "the text of the recorded signal")
 	// the pipeline spots a callsign again when that callsign becomes valid
 	require.NotEmpty(t, service.spots, "the running station of the recording")
 	for i, spot := range service.spots {
-		assert.Equalf(t, "A1BC", spot, "the spot %d must name the running station", i)
+		assert.Equalf(t, "A2BC", spot, "the spot %d must name the running station", i)
 	}
 }
 
@@ -213,18 +213,18 @@ func TestReplayWritesJSONLines(t *testing.T) {
 			spots = append(spots, line.Spot)
 		}
 	}
-	assert.Contains(t, text, "a1bc")
-	assert.Contains(t, spots, "A1BC")
+	assert.Contains(t, text, "a2bc")
+	assert.Contains(t, spots, "A2BC")
 }
 
 func TestJSONLinesWritesOneLineForEachOver(t *testing.T) {
 	var out strings.Builder
 	lines := newJSONLines(&out, 1000)
 	channel := core.Channel[float64]{ID: "1", Frequency: 7020000, WPM: 20}
-	for i, r := range "cq \nde a1b\uFFFD" {
+	for i, r := range "cq \nde a2b\uFFFD" {
 		lines.ChannelCharacterReceived(channel, r, int64(1000*i))
 	}
-	channel.Callsign = callsign.MustParse("A1BC")
+	channel.Callsign = callsign.MustParse("A2BC")
 	channel.Quality = core.ValidQuality
 	lines.ChannelRunningCallsignDetected(channel)
 	lines.ChannelDestroyed(channel)
@@ -232,8 +232,8 @@ func TestJSONLinesWritesOneLineForEachOver(t *testing.T) {
 
 	assert.Equal(t,
 		`{"time":0,"end":2,"frequency":7020000,"channel":"1","wpm":20,"text":"cq"}`+"\n"+
-			`{"time":10,"frequency":7020000,"channel":"1","spot":"A1BC","quality":"V","snr":0}`+"\n"+
-			`{"time":4,"end":10,"frequency":7020000,"channel":"1","wpm":20,"text":"de a1b*"}`+"\n",
+			`{"time":10,"frequency":7020000,"channel":"1","spot":"A2BC","quality":"V","snr":0}`+"\n"+
+			`{"time":4,"end":10,"frequency":7020000,"channel":"1","wpm":20,"text":"de a2b*"}`+"\n",
 		out.String())
 }
 

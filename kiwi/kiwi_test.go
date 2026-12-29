@@ -94,7 +94,7 @@ func TestProcessDecodesTheStreamOfTheKiwiSDR(t *testing.T) {
 		Seed:            1,
 		Signals: []generator.CWSignal[float64]{
 			{
-				Frequency: testCenter + 1000, Text: "cq a1bc a1bc test", WPM: 30, Amplitude: 1.0,
+				Frequency: testCenter + 1000, Text: "cq a2bc a2bc test", WPM: 30, Amplitude: 1.0,
 				RiseTime: 5 * time.Millisecond,
 			},
 		},
@@ -112,12 +112,12 @@ func TestProcessDecodesTheStreamOfTheKiwiSDR(t *testing.T) {
 	assert.InDelta(t, testCenter+1000, created[0].Frequency, 30, "the frequency of the channel")
 	assert.NotEmptyf(t, text, "the channel must give text")
 	require.NotEmptyf(t, callsigns, "the running station must give its callsign, text %q", text)
-	assert.Equal(t, "A1BC", callsigns[0])
+	assert.Equal(t, "A2BC", callsigns[0])
 	// The pipeline spots a callsign again when that callsign becomes valid, so the count of the
 	// spots is not the count of the stations. Each spot must name the running station.
 	require.NotEmpty(t, spots, "the running station must give a spot")
 	for i, spot := range spots {
-		assert.Equalf(t, "A1BC", spot, "the spot %d must name the running station", i)
+		assert.Equalf(t, "A2BC", spot, "the spot %d must name the running station", i)
 	}
 }
 

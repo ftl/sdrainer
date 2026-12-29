@@ -151,7 +151,7 @@ func TestAllTRXHoldsTheChannelsOfTheReceiversApart(t *testing.T) {
 			SampleRate: sampleRate, CenterFrequency: float64(center), NoiseLevel: 0.01, Seed: 1,
 			Signals: []generator.CWSignal[float64]{
 				{
-					Frequency: float64(center + testOffset), Text: "cq a1bc a1bc test", WPM: 30,
+					Frequency: float64(center + testOffset), Text: "cq a2bc a2bc test", WPM: 30,
 					Amplitude: 1.0, RiseTime: 5 * time.Millisecond,
 				},
 			},
@@ -196,7 +196,7 @@ func TestOneTRXKeepsThePlainChannelID(t *testing.T) {
 		SampleRate: sampleRate, CenterFrequency: float64(testCenter), NoiseLevel: 0.01, Seed: 1,
 		Signals: []generator.CWSignal[float64]{
 			{
-				Frequency: float64(testCenter + testOffset), Text: "cq a1bc a1bc test", WPM: 30,
+				Frequency: float64(testCenter + testOffset), Text: "cq a2bc a2bc test", WPM: 30,
 				Amplitude: 1.0, RiseTime: 5 * time.Millisecond,
 			},
 		},

@@ -1,10 +1,12 @@
 package pipeline
 
 import (
+	"regexp"
 	"strings"
 
 	morse "github.com/ftl/digimodes/cw"
 	"github.com/ftl/hamradio/callsign"
+	"github.com/ftl/hamradio/dxcc"
 
 	"github.com/ftl/sdrainer/core"
 	"github.com/ftl/sdrainer/cw"
@@ -12,16 +14,16 @@ import (
 )
 
 // minCallsignHits is the count of the hits that a callsign needs before the stage reports it. One
-// call of a running station gives 2 hits, for example "cq a1bc a1bc test": the first callsign comes
+// call of a running station gives 2 hits, for example "cq a2bc a2bc test": the first callsign comes
 // after "cq", and the second one comes before "test". A pattern with only one hit, for example
-// "qrl? a1bc", therefore needs a repetition.
+// "qrl? a2bc", therefore needs a repetition.
 //
 // The value must be more than 1. The decoder makes wrong characters, above all at the beginning of
 // a transmission, and a wrong word can be a valid callsign. Such a word is different in each
 // repetition, and the correct callsign is always the same.
 //
 // **A callsign that a trailing keyword closes needs one hit.** The short call of a contest,
-// "a1bc test", gives only one hit, and the spot then waited for the next call. The keyword stands
+// "a2bc test", gives only one hit, and the spot then waited for the next call. The keyword stands
 // right behind the callsign, so the callsign is the last word before it, and not a word at the
 // beginning of a transmission. A measurement with the vail benchmark and the real recordings of
 // testdata: the median time to a spot went from 5.3 s to 4.2 s, the real recordings gave 18
@@ -56,8 +58,8 @@ var callKeywords = map[string]bool{
 	"test": true,
 }
 
-// fillerWords stand between a leading keyword and the callsign, as in "cq dx a1bc" and
-// "cq de a1bc". The search for the callsign steps over them.
+// fillerWords stand between a leading keyword and the callsign, as in "cq dx a2bc" and
+// "cq de a2bc". The search for the callsign steps over them.
 //
 // The word of a contest joins them, see CallsignStage.contest. It is not in this map, because it
 // belongs to one run of SDRainer and not to the code.
@@ -66,7 +68,7 @@ var callKeywords = map[string]bool{
 // between a keyword and the callsign.
 //
 // **"de" is a filler word and not a keyword.** It means "from", and it stands in a call as well as
-// in a QSO: "cq de a1bc" is a call, and "a1bc de dl0xy" means "A1BC, this is DL0XY". The second
+// in a QSO: "cq de a2bc" is a call, and "a2bc de dl0xy" means "A2BC, this is DL0XY". The second
 // form says nothing about which of the two stations runs, and an operator uses it at the beginning
 // and at the end of each over, so a "de" that counts by itself would give the station that answers
 // a hit with each over. A "de" alone, at the beginning of an over, says as little.
@@ -75,7 +77,7 @@ var callKeywords = map[string]bool{
 // says nothing.
 //
 // "pota", "sota" and "wwff" are the same case too: an activator of a park or a summit calls "cq pota
-// de a1bc", and the vail benchmark showed calls that the decoder copied without an error and that
+// de a2bc", and the vail benchmark showed calls that the decoder copied without an error and that
 // gave no spot, because the search for the callsign stopped at that word. See doc/architecture.md,
 // section 8.5.
 var fillerWords = map[string]bool{
@@ -86,7 +88,7 @@ var fillerWords = map[string]bool{
 	"dx":   true,
 }
 
-// trailingKeywords stand after the callsign of the running station, as in "a1bc test". The word of a
+// trailingKeywords stand after the callsign of the running station, as in "a2bc test". The word of a
 // contest joins them, see CallsignStage.contest and isTrailing.
 //
 // "tu" is not in this list. A running station finishes a QSO with "dl0xy tu", where the callsign
@@ -143,6 +145,13 @@ type CallsignStage[F dsp.Number] struct {
 	// the word stands for the contest and not for the invitation to answer, and a word of a contest
 	// at the beginning of a text is as often the end of the call before it.
 	contest string
+
+	// prefixes are the DXCC prefixes of cty.dat, or nil. The parser rejects a callsign without a
+	// DXCC, the prefixes are only for the rule of hasCompletePrefix. Without them the stage takes
+	// each word that the parser takes.
+	prefixes *dxcc.Prefixes
+
+	parser core.CallsignParser
 }
 
 // callsignDetector holds the state of the search on one channel.
@@ -166,6 +175,9 @@ type callsignDetector struct {
 	// contest is the word of the contest, see CallsignStage.contest.
 	contest string
 
+	prefixes *dxcc.Prefixes // see CallsignStage.prefixes
+	parser   core.CallsignParser
+
 	hits   map[string]int
 	closed map[string]bool // the callsigns that a trailing keyword closed, see minCallsignHits
 	best   callsign.Callsign
@@ -175,19 +187,24 @@ type callsignDetector struct {
 	reportedValid bool
 }
 
-// NewCallsignStage takes the word of the contest, or an empty string when no contest is running.
-// See CallsignStage.contest.
-func NewCallsignStage[F dsp.Number](reporter runningCallsignReporter[F], contest string) *CallsignStage[F] {
+// NewCallsignStage takes the word of the contest, or an empty string when no contest is running,
+// and the DXCC prefixes, or nil. See CallsignStage.contest and CallsignStage.prefixes.
+func NewCallsignStage[F dsp.Number](reporter runningCallsignReporter[F], contest string, prefixes *dxcc.Prefixes, parser core.CallsignParser) *CallsignStage[F] {
+	if parser == nil {
+		parser = core.CallsignParserFunc(callsign.Parse)
+	}
 	return &CallsignStage[F]{
 		reporter: reporter,
 		channels: make(map[core.ChannelID]*callsignDetector),
 		// the decoder gives its text in lower case
-		contest: strings.ToLower(strings.TrimSpace(contest)),
+		contest:  strings.ToLower(strings.TrimSpace(contest)),
+		prefixes: prefixes,
+		parser:   parser,
 	}
 }
 
 func (s *CallsignStage[F]) ChannelCreated(channel core.Channel[F]) {
-	s.channels[channel.ID] = &callsignDetector{hits: make(map[string]int), closed: make(map[string]bool), contest: s.contest}
+	s.channels[channel.ID] = &callsignDetector{hits: make(map[string]int), closed: make(map[string]bool), contest: s.contest, prefixes: s.prefixes, parser: s.parser}
 }
 
 func (s *CallsignStage[F]) ChannelDestroyed(channel core.Channel[F]) {
@@ -304,7 +321,7 @@ type callsignEvidence struct {
 func (d *callsignDetector) countWord(word string) bool {
 	d.putWord(word)
 
-	// "cq a1bc": a word before the callsign says that the callsign follows. The callsign can also
+	// "cq a2bc": a word before the callsign says that the callsign follows. The callsign can also
 	// stand in pieces, as in "cq o m 1 u m", and the keyword is then not the word before it: the
 	// search goes back over the pieces.
 	if index, ok := d.lastLeadingKeyword(); ok {
@@ -314,7 +331,7 @@ func (d *callsignDetector) countWord(word string) bool {
 			return true
 		}
 
-		// "cq a1bc a1bc": the call holds no word behind the callsign, so the trailing keyword never
+		// "cq a2bc a2bc": the call holds no word behind the callsign, so the trailing keyword never
 		// comes. The repetition itself is the second hit.
 		if found, ok := d.repeatedCallsignAfter(index); ok {
 			d.hits[found.String()]++
@@ -323,7 +340,7 @@ func (d *callsignDetector) countWord(word string) bool {
 		}
 	}
 
-	// "a1bc test": this word says that the callsign is the word before it, and that callsign can
+	// "a2bc test": this word says that the callsign is the word before it, and that callsign can
 	// also stand in pieces
 	if d.isTrailing(word) {
 		if found, ok := d.callsignBefore(len(d.recent) - 1); ok {
@@ -372,16 +389,16 @@ func (d *callsignDetector) lastLeadingKeyword() (int, bool) {
 // keywordCounts tells if the leading keyword at the given index may open a call.
 //
 // **A keyword that also closes a call needs a clean start.** "test" stands on both sides of the
-// callsign, so "a1bc test" and "test a1bc" are both calls of A1BC. In a stream of text the two
-// forms meet: "cq a1bc test dl0xy dl0xy" is a call of A1BC with the answer of DL0XY behind it, and
+// callsign, so "a2bc test" and "test a2bc" are both calls of A2BC. In a stream of text the two
+// forms meet: "cq a2bc test dl0xy dl0xy" is a call of A2BC with the answer of DL0XY behind it, and
 // the "test" of that text closes the call and opens nothing. A call begins with its keyword, so an
 // ordinary word before such a keyword says that the keyword closes.
 //
 // A measurement shows the cost of the rule that is missing: the text
-// "1bc test dl0xy dl0xy dl0xy cq a1bc test dl0xy dl0xy dl0xy" gave DL0XY, because "test dl0xy" looks
-// like a call when the decoder loses the first character of "a1bc".
+// "2bc test dl0xy dl0xy dl0xy cq a2bc test dl0xy dl0xy dl0xy" gave DL0XY, because "test dl0xy" looks
+// like a call when the decoder loses the first character of "a2bc".
 //
-// **"tu" needs a call on the same channel.** "tu a1bc test" is the way a running station finishes a
+// **"tu" needs a call on the same channel.** "tu a2bc test" is the way a running station finishes a
 // QSO, and it is also the way a station that answers thanks and gives the frequency back. Only a
 // channel that already gave a hit with "cq" or "test" holds a station that runs, so only there does
 // "tu" say something.
@@ -415,7 +432,7 @@ const minCallsignRepetitions = 2
 // repeatedCallsignAfter gives the callsign that stands more than one time at the end of the words
 // behind the keyword at the given index. Only filler words and unreadable words stand between them.
 //
-// **This is the call without a word behind the callsign.** "cq a1bc a1bc" and "test a1bc a1bc" are
+// **This is the call without a word behind the callsign.** "cq a2bc a2bc" and "test a2bc a2bc" are
 // complete calls, and the pattern of a keyword on each side of the callsign never closes for them:
 // the first callsign gives a hit from "cq", and the second one gives none, because the join of the
 // two words is no callsign. The repetition is the second hit, so such a call gives its spot at the
@@ -435,7 +452,7 @@ func (d *callsignDetector) repeatedCallsignAfter(index int) (callsign.Callsign, 
 
 	// A word that the decoder broke can stand between the keyword and the repetition, as in
 	// "cq cq cme de ol2hfk ol2hfk". The repetition is the evidence, so such a word does not stop the
-	// search. A callsign does: in "cq de a1bc k dl0xy dl0xy" the repetition is the answer of
+	// search. A callsign does: in "cq de a2bc k dl0xy dl0xy" the repetition is the answer of
 	// another station.
 	for _, other := range d.recent[index+1 : from] {
 		if !d.isFiller(other) && !d.isUnreadable(other) {
@@ -443,14 +460,14 @@ func (d *callsignDetector) repeatedCallsignAfter(index int) (callsign.Callsign, 
 		}
 	}
 
-	return parseCallsign(word)
+	return d.parse(word)
 }
 
 func (d *callsignDetector) isUnreadable(word string) bool {
 	if leadingKeywords[word] || d.isTrailing(word) {
 		return false
 	}
-	_, ok := parseCallsign(word)
+	_, ok := d.parse(word)
 	return !ok
 }
 
@@ -477,7 +494,7 @@ func (d *callsignDetector) endOver() {
 func (d *callsignDetector) putWord(word string) {
 	// A slow fist sends a wide gap inside "de", and the decoder then gives "d e". The pieces of a
 	// callsign are joined, but a filler word must be whole, or the search for the callsign stops at
-	// it: "cq d e a1bc a1bc" gave no callsign.
+	// it: "cq d e a2bc a2bc" gave no callsign.
 	if word == "e" && len(d.recent) > 0 && d.recent[len(d.recent)-1] == "d" {
 		d.recent[len(d.recent)-1] = "de"
 		return
@@ -563,7 +580,32 @@ func (d *callsignDetector) join(from int, to int) (callsign.Callsign, bool) {
 		joined.WriteString(word)
 	}
 
-	return parseCallsign(joined.String())
+	return d.parse(joined.String())
+}
+
+func (d *callsignDetector) parse(word string) (callsign.Callsign, bool) {
+	found, ok := parseCallsign(d.parser, word)
+	if !ok || !hasCompletePrefix(d.prefixes, found) {
+		return callsign.NoCallsign, false
+	}
+	return found, true
+}
+
+var beforeNumber = regexp.MustCompile(`^[0-9]?[A-Z]*`)
+
+func hasCompletePrefix(prefixes *dxcc.Prefixes, call callsign.Callsign) bool {
+	// The ITU gives each country series of two characters, and cty.dat holds a series by its first
+	// character when one country has all of them: I stands for IA to IZ. A third character before
+	// the number is no part of a series, so its prefix must stand in cty.dat with all three
+	// characters, as NLD and 3DA do. Without this rule the join of "tnx 5nn" is TNX5NN, and TN is
+	// the prefix of the Republic of the Congo. A check of the 2831 callsigns that cty.dat lists one
+	// by one found none that the rule takes away.
+	prefix := beforeNumber.FindString(call.BaseCall)
+	if prefixes == nil || len(prefix) <= 2 {
+		return true
+	}
+	found, ok := prefixes.Find(call.BaseCall)
+	return ok && len(found[0].Prefix) >= len(prefix)
 }
 
 // maxCallsignRepetitions is the count of the repetitions that parseCallsign takes apart. An operator
@@ -579,33 +621,29 @@ const maxCallsignRepetitions = 4
 // "dl1abcdl1abc". The join of the pieces does the same when the decoder cut both repetitions apart,
 // as in "cq d l1 abc d l1 abc".
 //
-// **callsign.Parse takes such a word.** Its expression asks for a prefix, a digit and characters
-// after it that end with a letter, and DL1ABCDL1ABC holds all of that. The spot then carries a
-// callsign that no station has, and the callsign of the station gets no hit at all: the whole word
-// is one candidate of its own.
+// **callsign.Parse does not take such a word**, so the repetition is taken apart before the parse.
+// Before hamradio v0.3.1 its expression took DL1ABCDL1ABC as one callsign, and the spot then
+// carried a callsign that no station has.
 //
 // Only an exact repetition counts. A decoder that loses one character of one repetition gives
-// "dl1abcdl1ab", which has no period, and such a word stays as it is: a guess about which part is
+// "dl1abcdl1ab", which has no period, and such a word is no callsign: a guess about which part is
 // the callsign would make a callsign out of a word that holds none.
-func parseCallsign(word string) (callsign.Callsign, bool) {
-	found, err := callsign.Parse(word)
-	if err != nil {
-		return callsign.NoCallsign, false
-	}
-
-	// found.String() is the word in upper case, and a form with a prefix or a suffix holds the "/"
-	// that no repetition survives
-	if single, ok := withoutRepetition(found.String()); ok {
+func parseCallsign(parser core.CallsignParser, word string) (callsign.Callsign, bool) {
+	if single, ok := withoutRepetition(parser, strings.ToUpper(word)); ok {
 		return single, true
 	}
 
+	found, err := parser.Parse(word)
+	if err != nil {
+		return callsign.NoCallsign, false
+	}
 	return found, true
 }
 
 // withoutRepetition gives the callsign that stands more than one time in the given text, if the text
 // is exactly that repetition and if that part is a callsign by itself. It takes the shortest part,
 // thus the most repetitions.
-func withoutRepetition(text string) (callsign.Callsign, bool) {
+func withoutRepetition(parser core.CallsignParser, text string) (callsign.Callsign, bool) {
 	for count := maxCallsignRepetitions; count > 1; count-- {
 		if len(text)%count != 0 {
 			continue
@@ -616,7 +654,7 @@ func withoutRepetition(text string) (callsign.Callsign, bool) {
 			continue
 		}
 
-		found, err := callsign.Parse(part)
+		found, err := parser.Parse(part)
 		if err != nil {
 			continue
 		}
@@ -646,5 +684,5 @@ func (d *callsignDetector) leader() (callsign.Callsign, bool) {
 		return callsign.NoCallsign, false
 	}
 
-	return parseCallsign(best)
+	return d.parse(best)
 }

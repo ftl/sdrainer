@@ -20,7 +20,7 @@ const (
 	// the count that gives a spot at all, and this value must stand above it, otherwise each spot
 	// is valid at once.
 	//
-	// One call of a running station gives 2 hits, for example "cq a1bc a1bc test", so 4 hits are
+	// One call of a running station gives 2 hits, for example "cq a2bc a2bc test", so 4 hits are
 	// two complete calls. A wrong word of the decoder is different in each repetition, and a call
 	// that the decoder read the same way two times is therefore the call of the station.
 	//
