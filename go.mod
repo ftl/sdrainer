@@ -4,7 +4,7 @@ go 1.27
 
 require (
 	github.com/ftl/digimodes v0.0.0-20231231131023-cffadad68e9e
-	github.com/ftl/hamradio v0.3.2
+	github.com/ftl/hamradio v0.3.4
 	github.com/ftl/tci v0.3.2
 	github.com/gorilla/websocket v1.5.3
 	github.com/jancona/hpsdr v0.12.0
