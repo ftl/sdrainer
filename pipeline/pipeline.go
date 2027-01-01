@@ -60,6 +60,10 @@ type Config[F dsp.Number] struct {
 
 	CallsignParser core.CallsignParser // nil means the default parser of the callsign package
 
+	// SingleHit lets a callsign right before "test" or the word of the contest give a spot after one
+	// call, see CallsignStage.singleHit. The spot comes faster, and it is more often busted.
+	SingleHit bool
+
 	// The limits of the CW discrimination, section 4.3 of the research document.
 	MinDutyCycle       float64 // below this a candidate is noise
 	MaxDutyCycle       float64 // above this a candidate is a carrier, a beacon or a data mode
@@ -460,7 +464,7 @@ func New[S, F dsp.Number](config Config[F], scopeService core.ScopeService) *Pip
 		decodePastFrames(config, derived),
 		result,
 	)
-	result.callsigns = NewCallsignStage[F](result, config.Contest, config.Prefixes, config.CallsignParser)
+	result.callsigns = NewCallsignStage[F](result, config.Contest, config.Prefixes, config.CallsignParser, config.SingleHit)
 	result.qualities = newSpotQualities[F]()
 	result.tracker = NewTrackerStage[S, F](TrackerConfig[F]{
 		FrameInterval:       derived.FrameInterval,

@@ -36,6 +36,7 @@ type Options struct {
 	Contest         string
 	Prefixes        *dxcc.Prefixes // see pipeline.Config.Prefixes
 	CallsignParser  core.CallsignParser
+	SingleHit       bool // see pipeline.Config.SingleHit
 
 	// Realtime gives the chunks with the timing of the recording. Without it the replay runs as
 	// fast as the machine allows, which is what a test needs.
@@ -51,6 +52,7 @@ func config(options Options) pipeline.Config[float64] {
 	result.Contest = options.Contest
 	result.Prefixes = options.Prefixes
 	result.CallsignParser = options.CallsignParser
+	result.SingleHit = options.SingleHit
 	return result
 }
 

@@ -43,6 +43,7 @@ var rootFlags = struct {
 	ignore            []string
 	ignoreDXCC        []string
 	record            string
+	singleHit         bool
 }{}
 
 var rootCmd = &cobra.Command{
@@ -63,6 +64,7 @@ func init() {
 	rootCmd.PersistentFlags().DurationVar(&rootFlags.spotSilencePeriod, "spot-every", 1*time.Minute, "the time period after an active callsign is spotted again")
 	rootCmd.PersistentFlags().StringSliceVar(&rootFlags.ignore, "ignore", nil, "the callsigns that are not reported as spot or as channel, separated by a comma")
 	rootCmd.PersistentFlags().StringSliceVar(&rootFlags.ignoreDXCC, "ignore-dxcc", nil, "the primary prefixes of the DXCC entities whose stations are not reported as spot or as channel, separated by a comma")
+	rootCmd.PersistentFlags().BoolVar(&rootFlags.singleHit, "single-hit", false, "spot a callsign after one call when \"test\" or the word of the contest stands right behind it: faster, but more often busted")
 
 	rootCmd.PersistentFlags().BoolVar(&rootFlags.service, "service", false, "enable the gRPC server")
 	rootCmd.PersistentFlags().StringVar(&rootFlags.serviceAddress, "service-address", ":35369", "binding address and port for the gRPC server")

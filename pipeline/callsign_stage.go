@@ -22,10 +22,10 @@ import (
 // a transmission, and a wrong word can be a valid callsign. Such a word is different in each
 // repetition, and the correct callsign is always the same.
 //
-// **A callsign that a trailing keyword closes needs one hit.** The short call of a contest,
-// "a2bc test", gives only one hit, and the spot then waited for the next call. The keyword stands
-// right behind the callsign, so the callsign is the last word before it, and not a word at the
-// beginning of a transmission. A measurement with the vail benchmark and the real recordings of
+// **A callsign that a trailing keyword closes can need one hit**, see CallsignStage.singleHit.
+// The short call of a contest, "a2bc test", gives only one hit, and the spot then waits for the
+// next call. The keyword stands right behind the callsign, so the callsign is the last word before
+// it, and not a word at the beginning of a transmission. A measurement with the vail benchmark and the real recordings of
 // testdata: the median time to a spot went from 5.3 s to 4.2 s, the real recordings gave 18
 // confirmed spots instead of 11, and no new busted spot. One hit of any keyword gave 13 busted
 // spots in the benchmark, and a limit of the SNR did not separate them: the busted spots had 11 to
@@ -152,6 +152,12 @@ type CallsignStage[F dsp.Number] struct {
 	prefixes *dxcc.Prefixes
 
 	parser core.CallsignParser
+
+	// singleHit lets a callsign that a trailing keyword closes give a spot with one hit, see
+	// minCallsignHits. It is off by default: in a real contest (2026-12-31) the single hit gave many
+	// busted spots with one wrong or lost character, and in the vail benchmark each busted spot of
+	// the second seed came from it.
+	singleHit bool
 }
 
 // callsignDetector holds the state of the search on one channel.
@@ -178,9 +184,10 @@ type callsignDetector struct {
 	prefixes *dxcc.Prefixes // see CallsignStage.prefixes
 	parser   core.CallsignParser
 
-	hits   map[string]int
-	closed map[string]bool // the callsigns that a trailing keyword closed, see minCallsignHits
-	best   callsign.Callsign
+	hits      map[string]int
+	closed    map[string]bool // the callsigns that a trailing keyword closed, see minCallsignHits
+	singleHit bool            // see CallsignStage.singleHit
+	best      callsign.Callsign
 
 	// reportedValid holds that the stage already reported the current best callsign as valid, so
 	// that one callsign gives one spot of each quality and not one spot for each hit.
@@ -188,8 +195,9 @@ type callsignDetector struct {
 }
 
 // NewCallsignStage takes the word of the contest, or an empty string when no contest is running,
-// and the DXCC prefixes, or nil. See CallsignStage.contest and CallsignStage.prefixes.
-func NewCallsignStage[F dsp.Number](reporter runningCallsignReporter[F], contest string, prefixes *dxcc.Prefixes, parser core.CallsignParser) *CallsignStage[F] {
+// and the DXCC prefixes, or nil. See CallsignStage.contest, CallsignStage.prefixes and
+// CallsignStage.singleHit.
+func NewCallsignStage[F dsp.Number](reporter runningCallsignReporter[F], contest string, prefixes *dxcc.Prefixes, parser core.CallsignParser, singleHit bool) *CallsignStage[F] {
 	if parser == nil {
 		parser = core.CallsignParserFunc(callsign.Parse)
 	}
@@ -197,14 +205,15 @@ func NewCallsignStage[F dsp.Number](reporter runningCallsignReporter[F], contest
 		reporter: reporter,
 		channels: make(map[core.ChannelID]*callsignDetector),
 		// the decoder gives its text in lower case
-		contest:  strings.ToLower(strings.TrimSpace(contest)),
-		prefixes: prefixes,
-		parser:   parser,
+		contest:   strings.ToLower(strings.TrimSpace(contest)),
+		prefixes:  prefixes,
+		parser:    parser,
+		singleHit: singleHit,
 	}
 }
 
 func (s *CallsignStage[F]) ChannelCreated(channel core.Channel[F]) {
-	s.channels[channel.ID] = &callsignDetector{hits: make(map[string]int), closed: make(map[string]bool), contest: s.contest, prefixes: s.prefixes, parser: s.parser}
+	s.channels[channel.ID] = &callsignDetector{hits: make(map[string]int), closed: make(map[string]bool), contest: s.contest, prefixes: s.prefixes, parser: s.parser, singleHit: s.singleHit}
 }
 
 func (s *CallsignStage[F]) ChannelDestroyed(channel core.Channel[F]) {
@@ -679,7 +688,7 @@ func (d *callsignDetector) leader() (callsign.Callsign, bool) {
 			ambiguous = true
 		}
 	}
-	enough := bestHits >= minCallsignHits || (bestHits == 1 && d.closed[best])
+	enough := bestHits >= minCallsignHits || (d.singleHit && bestHits == 1 && d.closed[best])
 	if !enough || ambiguous {
 		return callsign.NoCallsign, false
 	}

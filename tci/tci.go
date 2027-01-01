@@ -46,6 +46,7 @@ type Process struct {
 	contest        string
 	prefixes       *dxcc.Prefixes
 	callsignParser core.CallsignParser
+	singleHit      bool
 	scope          core.ScopeService
 	channelService ChannelService
 	spotter        Spotter
@@ -76,7 +77,7 @@ type receiver struct {
 	centerFrequency int
 }
 
-func New(host string, trx int, allTRX bool, peakThreshold float64, contest string, prefixes *dxcc.Prefixes, callsignParser core.CallsignParser, scope core.ScopeService, channelService ChannelService, spotter Spotter, recorder *iq.Writer, showSpots bool, ignored core.IgnoreList, traceTCI bool) (*Process, error) {
+func New(host string, trx int, allTRX bool, peakThreshold float64, contest string, prefixes *dxcc.Prefixes, callsignParser core.CallsignParser, singleHit bool, scope core.ScopeService, channelService ChannelService, spotter Spotter, recorder *iq.Writer, showSpots bool, ignored core.IgnoreList, traceTCI bool) (*Process, error) {
 	tcpHost, err := cli.ParseTCPAddrArg(host, defaultHostname, defaultPort)
 	if err != nil {
 		return nil, fmt.Errorf("invalid TCI host: %v", err)
@@ -105,6 +106,7 @@ func New(host string, trx int, allTRX bool, peakThreshold float64, contest strin
 		contest:        contest,
 		prefixes:       prefixes,
 		callsignParser: callsignParser,
+		singleHit:      singleHit,
 		scope:          scope,
 		channelService: channelService,
 		spotter:        spotter,
@@ -236,6 +238,7 @@ func (p *Process) newPipeline(current *receiver) *pipeline.Pipeline[float32, int
 	config.Contest = p.contest
 	config.Prefixes = p.prefixes
 	config.CallsignParser = p.callsignParser
+	config.SingleHit = p.singleHit
 
 	// only the first receiver writes to the scope, see the rules of the package multirx
 	scope := p.scope

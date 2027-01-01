@@ -57,6 +57,7 @@ type Options struct {
 	Contest        string
 	Prefixes       *dxcc.Prefixes // see pipeline.Config.Prefixes
 	CallsignParser core.CallsignParser
+	SingleHit      bool // see pipeline.Config.SingleHit
 }
 
 // radio is the part of the device that this package uses. protocol1.Radio implements it, and a test
@@ -215,6 +216,7 @@ func (p *Process) addReceiver(index int, frequency int) error {
 	config.Contest = p.options.Contest
 	config.Prefixes = p.options.Prefixes
 	config.CallsignParser = p.options.CallsignParser
+	config.SingleHit = p.options.SingleHit
 
 	current := &receiver{index: index}
 	current.pipeline = pipeline.New[float32, int](config, multirx.ScopeOf(index, p.scope))

@@ -45,12 +45,26 @@ func runCallsignStage(text string, contest ...string) []callsign.Callsign {
 var testCallsignParser = core.CallsignParserFunc(callsign.Parse)
 
 func runCallsignStageWithPrefixes(prefixes *dxcc.Prefixes, text string, contest string) []callsign.Callsign {
+	return runCallsignStageWith(prefixes, false, text, contest)
+}
+
+// runSingleHitCallsignStage is runCallsignStage with the option of the single hit, see
+// CallsignStage.singleHit.
+func runSingleHitCallsignStage(text string, contest ...string) []callsign.Callsign {
+	var word string
+	if len(contest) > 0 {
+		word = contest[0]
+	}
+	return runCallsignStageWith(nil, true, text, word)
+}
+
+func runCallsignStageWith(prefixes *dxcc.Prefixes, singleHit bool, text string, contest string) []callsign.Callsign {
 	collector := &callsignCollector{}
 	var parser core.CallsignParser
 	if prefixes != nil {
 		parser = callsign.NewParser(prefixes)
 	}
-	stage := NewCallsignStage[float64](collector, contest, prefixes, parser)
+	stage := NewCallsignStage[float64](collector, contest, prefixes, parser, singleHit)
 	channel := core.Channel[float64]{ID: testCallsignChannel, Frequency: 7028000, WPM: 25, SNR: 18}
 	stage.ChannelCreated(channel)
 
@@ -164,6 +178,13 @@ func TestCallsignStageReportsAValidCallsignOnlyOneTime(t *testing.T) {
 	assert.Len(t, detected, 2, "the reports stop when the callsign is valid")
 }
 
+func TestCallsignStageNeedsTwoHitsBeforeATrailingKeywordByDefault(t *testing.T) {
+	// A real contest gave many busted spots with the single hit: one wrong or lost character is
+	// sufficient, and nothing confirms the callsign.
+	assert.Empty(t, runCallsignStage("a2bc test "))
+	assert.Empty(t, runCallsignStage("a2bc cwt ", "cwt"))
+}
+
 // TestCallsignStageNeedsMoreThanOneHit checks that a single hit is not sufficient. The decoder makes
 // wrong characters, and a wrong word can be a valid callsign.
 func TestCallsignStageNeedsMoreThanOneHit(t *testing.T) {
@@ -186,7 +207,7 @@ func TestCallsignStageCorrectsAWrongCallsign(t *testing.T) {
 // channel. A later channel with the same ID must begin without the hits of the channel before it.
 func TestCallsignStageForgetsAChannelThatIsGone(t *testing.T) {
 	collector := &callsignCollector{}
-	stage := NewCallsignStage[float64](collector, "", nil, nil)
+	stage := NewCallsignStage[float64](collector, "", nil, nil, false)
 	channel := core.Channel[float64]{ID: testCallsignChannel, Frequency: 7028000}
 
 	stage.ChannelCreated(channel)
@@ -913,7 +934,7 @@ func TestCallsignStageUsesTheCallsignParser(t *testing.T) {
 	for _, tc := range tt {
 		t.Run(tc.name, func(t *testing.T) {
 			collector := &callsignCollector{}
-			stage := NewCallsignStage[float64](collector, "", nil, tc.parser)
+			stage := NewCallsignStage[float64](collector, "", nil, tc.parser, false)
 			channel := core.Channel[float64]{ID: testCallsignChannel}
 			stage.ChannelCreated(channel)
 
@@ -949,7 +970,7 @@ func TestCallsignStageReportsEachHitOfTheReportedCallsign(t *testing.T) {
 	for _, tc := range tt {
 		t.Run(tc.name, func(t *testing.T) {
 			collector := &callsignCollector{}
-			stage := NewCallsignStage[float64](collector, "", nil, nil)
+			stage := NewCallsignStage[float64](collector, "", nil, nil, false)
 			channel := core.Channel[float64]{ID: testCallsignChannel}
 			stage.ChannelCreated(channel)
 
@@ -962,30 +983,37 @@ func TestCallsignStageReportsEachHitOfTheReportedCallsign(t *testing.T) {
 	}
 }
 
-// TestCallsignStageTakesOneHitBeforeATrailingKeyword covers the short call of a contest: "a2bc test"
-// gives one hit, and a call that a trailing keyword closes is sufficient by itself. Each other hit
-// needs a second one. See minCallsignHits.
+// TestCallsignStageTakesOneHitBeforeATrailingKeyword covers the short call of a contest with the
+// option of the single hit: "a2bc test" gives one hit, and a call that a trailing keyword closes is
+// sufficient by itself. Each other hit needs a second one. See CallsignStage.singleHit.
 func TestCallsignStageTakesOneHitBeforeATrailingKeyword(t *testing.T) {
 	t.Run("callsign before test", func(t *testing.T) {
-		detected := runCallsignStage("a2bc test ")
+		detected := runSingleHitCallsignStage("a2bc test ")
+
+		require.Len(t, detected, 1)
+		assert.Equal(t, "A2BC", detected[0].String())
+	})
+
+	t.Run("callsign before the word of the contest", func(t *testing.T) {
+		detected := runSingleHitCallsignStage("a2bc cwt ", "cwt")
 
 		require.Len(t, detected, 1)
 		assert.Equal(t, "A2BC", detected[0].String())
 	})
 
 	t.Run("cq and the callsign before test", func(t *testing.T) {
-		detected := runCallsignStage("cq a2bc test ")
+		detected := runSingleHitCallsignStage("cq a2bc test ")
 
 		require.NotEmpty(t, detected)
 		assert.Equal(t, "A2BC", detected[len(detected)-1].String())
 	})
 
 	t.Run("one hit of a leading keyword", func(t *testing.T) {
-		assert.Empty(t, runCallsignStage("cq a2bc k "))
+		assert.Empty(t, runSingleHitCallsignStage("cq a2bc k "))
 	})
 
 	t.Run("a second callsign with one hit", func(t *testing.T) {
-		detected := runCallsignStage("a2bc test b2cd test ")
+		detected := runSingleHitCallsignStage("a2bc test b2cd test ")
 
 		assert.Equal(t, []string{"A2BC"}, callsignStrings(detected), "a tie must not replace the callsign")
 	})

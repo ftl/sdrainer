@@ -1117,11 +1117,16 @@ decoder: it makes wrong characters, above all at the beginning of a
 transmission, and a wrong word can be a valid callsign. Such a word is different
 in each repetition, and the correct callsign is always the same.
 
-**A callsign that a trailing keyword closes needs 1 hit.** The short call of a
-contest, `a2bc test` or `a2bc yo` with `--contest=yo`, gives only one hit, and
-its spot waited for the next call. The keyword stands right behind the callsign,
-so the callsign is the last word before it, and not a word at the beginning of a
-transmission.
+**With `--single-hit`, a callsign that a trailing keyword closes needs 1 hit.**
+The short call of a contest, `a2bc test` or `a2bc yo` with `--contest=yo`, gives
+only one hit, and its spot waits for the next call. The keyword stands right
+behind the callsign, so the callsign is the last word before it, and not a word
+at the beginning of a transmission.
+
+> **The option is off by default (2027-01-01).** A test in a real contest gave
+> significantly more busted spots, often with one wrong or lost character. One
+> hit has no second reading that confirms the callsign. The rule was active
+> without an option from 2026-12-28 to 2027-01-01.
 
 A measurement with the vail benchmark (section 8.5) and the real recordings of
 `pipeline/testdata`, with `--contest=yo` for the two recordings of the YO HF DX
@@ -1144,6 +1149,18 @@ and `ru2tin`. The last row adds `OD7J` and `OD7JEST` for OL7J.
 > such as `VK3HWVU3HW` and `OD7JEST`, and not weak signals. A limit of 20 dB
 > still left 3 busted spots in the benchmark, and with the rule of the trailing
 > keyword it removed no busted spot but 5 correct ones of the real recordings.
+
+The measurement of 2027-01-01, with the DXCC check of the callsign parser and
+both seeds of the vail benchmark (section 8.5):
+
+| The rule | Seed 1: running ≥ 0 dB | Seed 1: median time | Seed 2: running ≥ 0 dB | Seed 2: busted spots | Real: correct spots | Real: not confirmed spots |
+|---|---|---|---|---|---|---|
+| **2 hits (default)** | 46 of 67 | 5.7 s | 56 of 77 | 0 | 14 | 5 |
+| 1 hit before a trailing keyword (`--single-hit`) | 47 of 67 | 4.9 s | 57 of 77 | 1 | 18 | 5 |
+
+The 5 spots of the real recordings that are not confirmed stay with 2 hits:
+`EK1PMR`, `OE1CIPOEAWCIW`, `OS7J`, `PU2TI` and `II7MGLE`. The decoder read them
+the same wrong way two times or more, so the rule of 2 hits does not stop them.
 
 **A callsign that stands more than one time behind the keyword gives the second
 hit.** `cq a2bc a2bc` and `test a2bc a2bc` are complete calls with no word behind

@@ -25,6 +25,7 @@ type Process struct {
 	contest         string
 	prefixes        *dxcc.Prefixes
 	callsignParser  core.CallsignParser
+	singleHit       bool
 	scope           core.ScopeService
 	channelService  ChannelService
 	spotter         Spotter
@@ -40,7 +41,7 @@ type Process struct {
 
 // New connects to the given KiwiSDR and prepares the pipeline. It opens the client last, so that no
 // callback of the client can arrive before the values above are complete.
-func New(host string, username string, password string, centerFrequency float64, peakThreshold float64, contest string, prefixes *dxcc.Prefixes, callsignParser core.CallsignParser, scope core.ScopeService, channelService ChannelService, spotter Spotter, recorder *iq.Writer) (*Process, error) {
+func New(host string, username string, password string, centerFrequency float64, peakThreshold float64, contest string, prefixes *dxcc.Prefixes, callsignParser core.CallsignParser, singleHit bool, scope core.ScopeService, channelService ChannelService, spotter Spotter, recorder *iq.Writer) (*Process, error) {
 	if scope == nil {
 		scope = &core.NullScopeService{}
 	}
@@ -58,6 +59,7 @@ func New(host string, username string, password string, centerFrequency float64,
 		contest:         contest,
 		prefixes:        prefixes,
 		callsignParser:  callsignParser,
+		singleHit:       singleHit,
 		scope:           scope,
 		channelService:  channelService,
 		spotter:         spotter,
@@ -80,6 +82,7 @@ func (p *Process) pipelineConfig(sampleRate int) pipeline.Config[float64] {
 	result.Contest = p.contest
 	result.Prefixes = p.prefixes
 	result.CallsignParser = p.callsignParser
+	result.SingleHit = p.singleHit
 	return result
 }
 
