@@ -360,6 +360,15 @@ func (d *callsignDetector) countWord(word string) bool {
 		}
 	}
 
+	// A callsign that the keywords made a candidate gets a hit from each reading, also without a
+	// keyword. The correct callsign of a channel then overtakes a busted one fast, because the
+	// decoder repeats the correct form and seldom the same error. Only a candidate counts: a caller
+	// repeats its own callsign, and one stray hit must not make it the running station.
+	if found, ok := d.parse(word); ok && d.hits[found.String()] >= minCallsignHits {
+		d.hits[found.String()]++
+		return true
+	}
+
 	return false
 }
 

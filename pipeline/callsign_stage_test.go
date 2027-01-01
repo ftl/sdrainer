@@ -185,6 +185,24 @@ func TestCallsignStageNeedsTwoHitsBeforeATrailingKeywordByDefault(t *testing.T) 
 	assert.Empty(t, runCallsignStage("a2bc cwt ", "cwt"))
 }
 
+func TestCallsignStageCountsEachReadingOfACandidate(t *testing.T) {
+	// The busted callsign has 3 hits and the correct one 2. Before this rule the correct one needed
+	// one more call with a keyword.
+	detected := runCallsignStage("cq dl1abx dl1abx test cq dl1abc test dl1abc dl1abc ")
+
+	require.NotEmpty(t, detected)
+	assert.Equal(t, "DL1ABC", detected[len(detected)-1].String())
+}
+
+func TestCallsignStageCountsNoReadingOfACallsignWithOneHit(t *testing.T) {
+	// "tu dl0xy" gives the caller one hit, and the repetitions of a caller must not make it a
+	// candidate
+	detected := callsignStrings(runCallsignStage("cq a2bc test cq a2bc test tu dl0xy 5nn dl0xy 5nn dl0xy 5nn dl0xy "))
+
+	assert.NotContains(t, detected, "DL0XY")
+	assert.Equal(t, "A2BC", detected[len(detected)-1])
+}
+
 // TestCallsignStageNeedsMoreThanOneHit checks that a single hit is not sufficient. The decoder makes
 // wrong characters, and a wrong word can be a valid callsign.
 func TestCallsignStageNeedsMoreThanOneHit(t *testing.T) {

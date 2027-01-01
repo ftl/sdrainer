@@ -1162,6 +1162,37 @@ The 5 spots of the real recordings that are not confirmed stay with 2 hits:
 `EK1PMR`, `OE1CIPOEAWCIW`, `OS7J`, `PU2TI` and `II7MGLE`. The decoder read them
 the same wrong way two times or more, so the rule of 2 hits does not stop them.
 
+**A candidate gets a hit from each reading, also without a keyword.** A
+callsign with 2 hits or more of the keywords (`minCallsignHits`) gets one more
+hit each time the decoder reads it, also when no keyword stands beside it
+(`countWord` in `pipeline/callsign_stage.go`). The hits never go down, and a
+tie changes nothing, so a busted callsign held its channel for some calls: after
+one busted call `cq dl1abx dl1abx test`, the correct callsign needed 2 more
+calls `cq dl1abc test`, or 4 short calls `dl1abc test`. In a real contest
+(2026-12-31), the channels with a busted callsign showed the correct callsign
+clearly.
+
+Only a candidate counts. A caller repeats its own callsign, as in
+`dl0xy dl0xy`, and one stray hit, for example `tu dl0xy`, must not make it the
+running station. A reading therefore confirms a candidate and makes none.
+
+The measurement of 2027-01-01, with 2 hits (the default):
+
+| | Before | With the rule |
+|---|---|---|
+| Seed 1: running ≥ 0 dB, busted spots | 46 of 67, 0 | 46 of 67, 0 |
+| Seed 2: running ≥ 0 dB, busted spots | 56 of 77, 0 | 56 of 77, 0 |
+| Both seeds: channels with a changed callsign, spots of callers | 0, 0 | 0, 0 |
+| Real: correct spots, not confirmed spots | 14, 5 | 14, 5 |
+| Real: time to `V` | | HA4A 23 s → 17 s, AA2A becomes `V` at 81 s |
+
+The rule costs nothing and gives no spot of a caller, but the measurement does
+not show its aim: the data has no channel on which a busted callsign comes
+before the correct one. The one correction of the real recordings,
+`OE1CIPOEAWCIW` to `OE1CIW` at 23 s, comes at the same time with the rule and
+without it. A recording of a contest with such channels is necessary to confirm
+the effect.
+
 **A callsign that stands more than one time behind the keyword gives the second
 hit.** `cq a2bc a2bc` and `test a2bc a2bc` are complete calls with no word behind
 the callsign, so the pattern of a keyword on each side never closes for them.
